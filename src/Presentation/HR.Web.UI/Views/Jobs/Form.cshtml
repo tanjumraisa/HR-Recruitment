@@ -26,6 +26,16 @@
             <div class="col-md-6"><label asp-for="SalaryMin" class="form-label">Salary min</label><input asp-for="SalaryMin" class="form-control" step="0.01" /><span asp-validation-for="SalaryMin" class="text-danger"></span></div>
             <div class="col-md-6"><label asp-for="SalaryMax" class="form-label">Salary max</label><input asp-for="SalaryMax" class="form-control" step="0.01" /><span asp-validation-for="SalaryMax" class="text-danger"></span></div>
             <div class="col-md-6"><label asp-for="Status" class="form-label">Status</label><select asp-for="Status" class="form-select" asp-items="@(new SelectList(JobStatus.All))"></select><span asp-validation-for="Status" class="text-danger"></span></div>
+            <div class="col-12">
+                <div class="ai-writer">
+                    <div class="d-flex flex-wrap align-items-end gap-2">
+                        <div class="flex-grow-1"><label class="form-label mb-1">&#10024; AI job description writer</label>
+                            <input id="aiNotes" class="form-control form-control-sm" placeholder="Optional notes, e.g. 2+ years ASP.NET, SQL Server, Dhaka office" /></div>
+                        <button type="button" id="aiWrite" class="btn btn-sm btn-primary">Write with AI</button>
+                    </div>
+                    <div id="aiMsg" class="small mt-1"></div>
+                </div>
+            </div>
             <div class="col-12"><label asp-for="Description" class="form-label">Description</label><textarea asp-for="Description" class="form-control" rows="3"></textarea><span asp-validation-for="Description" class="text-danger"></span></div>
             <div class="col-12"><label asp-for="Requirements" class="form-label">Requirements</label><textarea asp-for="Requirements" class="form-control" rows="3"></textarea><span asp-validation-for="Requirements" class="text-danger"></span></div>
                     </div>
@@ -41,4 +51,29 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        // Fills Description and Requirements with an AI written draft (HR can edit before saving).
+        document.getElementById('aiWrite').addEventListener('click', async function () {
+            var btn = this, msg = document.getElementById('aiMsg');
+            var dept = document.getElementById('DepartmentId');
+            var data = new FormData();
+            data.append('Title', document.getElementById('Title').value);
+            data.append('Department', dept.selectedIndex > 0 ? dept.options[dept.selectedIndex].text : '');
+            data.append('EmploymentType', document.getElementById('EmploymentType').value);
+            data.append('Notes', document.getElementById('aiNotes').value);
+            data.append('__RequestVerificationToken', document.querySelector('input[name="__RequestVerificationToken"]').value);
+            btn.disabled = true; btn.innerText = 'Writing...'; msg.className = 'small mt-1 text-muted'; msg.innerText = 'The AI is writing a draft, please wait.';
+            try {
+                var res = await fetch('/Ai/JobDescription', { method: 'POST', body: data });
+                var json = await res.json();
+                if (json.ok) {
+                    document.getElementById('Description').value = json.description;
+                    document.getElementById('Requirements').value = json.requirements;
+                    document.getElementById('Description').rows = 8; document.getElementById('Requirements').rows = 6;
+                    msg.className = 'small mt-1 text-success'; msg.innerText = 'Draft added below. Check and edit it before saving.';
+                } else { msg.className = 'small mt-1 text-danger'; msg.innerText = json.error; }
+            } catch (e) { msg.className = 'small mt-1 text-danger'; msg.innerText = 'The AI service could not be reached.'; }
+            btn.disabled = false; btn.innerText = 'Write with AI';
+        });
+    </script>
 }

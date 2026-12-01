@@ -9,10 +9,14 @@ namespace HR.DataAccess
     public partial class ApplicationDbContext : DbContext
     {
         private readonly ICurrentUserService? _currentUser;
+        private readonly INotificationEmailQueue? _emailQueue;
 
-        public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, ICurrentUserService? currentUser = null) : base(options)
+        // currentUser: who is saving (audit log). emailQueue: e-mails new notifications (web app only).
+        public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, ICurrentUserService? currentUser = null,
+            INotificationEmailQueue? emailQueue = null) : base(options)
         {
             _currentUser = currentUser;
+            _emailQueue = emailQueue;
         }
 
         public DbSet<Role> Roles { get; set; } = null!;

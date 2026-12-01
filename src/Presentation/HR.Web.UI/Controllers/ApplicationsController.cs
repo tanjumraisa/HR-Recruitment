@@ -3,6 +3,7 @@ using HR.Facade.Interface;
 using HR.Framework;
 using HR.Web.UI.Helpers;
 using HR.Web.UI.Models;
+using HR.Web.UI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -17,9 +18,14 @@ namespace HR.Web.UI.Controllers
         private readonly ICandidateFacade _candidateFacade;
         private readonly IInterviewFacade _interviewFacade;
         private readonly IOfferLetterFacade _offerLetterFacade;
+        private readonly IAiRecruitmentFacade _ai;
+        private readonly IWebHostEnvironment _env;
 
-        public ApplicationsController(IJobApplicationFacade facade, IJobOpeningFacade jobOpeningFacade, ICandidateFacade candidateFacade, IInterviewFacade interviewFacade, IOfferLetterFacade offerLetterFacade)
+        public ApplicationsController(IJobApplicationFacade facade, IJobOpeningFacade jobOpeningFacade, ICandidateFacade candidateFacade, IInterviewFacade interviewFacade, IOfferLetterFacade offerLetterFacade,
+            IAiRecruitmentFacade ai, IWebHostEnvironment env)
         {
+            _ai = ai;
+            _env = env;
             _facade = facade;
             _jobOpeningFacade = jobOpeningFacade;
             _candidateFacade = candidateFacade;
@@ -27,9 +33,15 @@ namespace HR.Web.UI.Controllers
             _offerLetterFacade = offerLetterFacade;
         }
 
-        public async Task<IActionResult> Index()
+        // ?status=Shortlisted filters the list (used by the dashboard pipeline).
+        public async Task<IActionResult> Index(string? status)
         {
-            var items = await _facade.GetJobApplicationsAsync();
+            var all = await _facade.GetJobApplicationsAsync();
+            ViewBag.Counts = ApplicationStatus.All.ToDictionary(s => s, s => all.Count(a => a.Status == s));
+            ViewBag.Status = status;
+            ViewBag.Total = all.Count;
+            var items = string.IsNullOrEmpty(status) ? all : all.Where(a => a.Status == status).ToList();
+            ViewBag.Scores = await _ai.GetLatestForAllAsync();
             return View(items);
         }
 
@@ -118,7 +130,28 @@ namespace HR.Web.UI.Controllers
 
             ViewBag.Interviews = (await _interviewFacade.GetInterviewsAsync()).Where(i => i.ApplicationId == id).ToList();
             ViewBag.Offer = (await _offerLetterFacade.GetOfferLettersAsync()).FirstOrDefault(o => o.ApplicationId == id);
+            ViewBag.Ai = await _ai.GetLatestAsync(id);
+            ViewBag.AiEnabled = _ai.IsEnabled;
             return View(app);
+        }
+
+        // AI Recruitment Assistant: reads the job, the candidate profile and the CV and gives a match score.
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> AiScreen(int id)
+        {
+            var app = await _facade.GetJobApplicationByIdAsync(id);
+            if (app == null) return NotFound();
+            try
+            {
+                var (cv, name) = await ResumeReader.LoadAsync(_env, app.Candidate);
+                var result = await _ai.ScreenAsync(id, cv, name);
+                TempData["Success"] = $"AI screening finished: {result.MatchScore}% – {result.Recommendation}.";
+            }
+            catch (BusinessException ex)
+            {
+                TempData["Error"] = ex.Message;
+            }
+            return RedirectToAction(nameof(Details), new { id });
         }
 
         [HttpPost, ValidateAntiForgeryToken]

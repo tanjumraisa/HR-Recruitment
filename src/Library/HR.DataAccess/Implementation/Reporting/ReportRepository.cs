@@ -51,6 +51,22 @@ namespace HR.DataAccess.Implementation
             s.HeadcountByDepartment = await _db.Employees.Where(e => e.Status != EmployeeStatus.Terminated)
                 .GroupBy(e => e.Department.Name).Select(g => new { g.Key, Count = g.Count() })
                 .OrderByDescending(x => x.Count).ToDictionaryAsync(x => x.Key, x => x.Count);
+
+            // The exact contracts behind the "expiring within 30 days" alert (shown in a dashboard pop-up).
+            var limit = today.AddDays(30);
+            s.ExpiringContracts = await (from c in _db.EmployeeContracts.AsNoTracking()
+                                         join e in _db.Employees on c.EmployeeId equals e.EmployeeId
+                                         where c.Status == "Active" && c.EndDate != null && c.EndDate <= limit
+                                         orderby c.EndDate
+                                         select new ExpiringContractRow
+                                         {
+                                             EmployeeId = e.EmployeeId,
+                                             EmployeeCode = e.EmployeeCode,
+                                             Name = e.User.FullName,
+                                             Department = e.Department.Name,
+                                             ContractNo = c.ContractNo,
+                                             EndDate = c.EndDate!.Value
+                                         }).ToListAsync();
             return s;
         }
 

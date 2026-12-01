@@ -2,25 +2,36 @@
 @model List<JobApplication>
 @{
     ViewData["Title"] = "Applications";
+    var scores = ViewBag.Scores as Dictionary<int, AiScreening> ?? new();
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h4 class="mb-0">Applications</h4>
+    <div><h4 class="mb-0">Applications</h4><a href="/Ai" class="small text-white">&#10024; Rank candidates with AI</a></div>
     @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager) || User.IsInRole(RoleNames.Recruiter))
     {
         <a asp-action="Create" class="btn btn-primary">+ Add</a>
     }
 </div>
 
+@{ var counts = ViewBag.Counts as Dictionary<string, int> ?? new(); string? cur = ViewBag.Status; }
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a href="/Applications" class="btn btn-sm @(cur == null ? "btn-light" : "btn-outline-light")">All (@ViewBag.Total)</a>
+    @foreach (var c in counts)
+    {
+        <a href="/Applications?status=@c.Key" class="btn btn-sm @(cur == c.Key ? "btn-light" : "btn-outline-light")">@c.Key (@c.Value)</a>
+    }
+</div>
+
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
-            <thead><tr><th>Candidate</th><th>Job</th><th>Applied</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Candidate</th><th>Job</th><th>Applied</th><th>Status</th><th>AI match</th><th></th></tr></thead>
             <tbody>
                 @foreach (var x in Model)
                 {
                     <tr>
-                        <td>@x.Candidate.FullName</td><td>@x.JobOpening.Title</td><td>@x.AppliedAt.ToString("yyyy-MM-dd")</td><td><span class="badge bg-secondary">@x.Status</span></td>
+                        <td>@x.Candidate.FullName</td><td>@x.JobOpening.Title</td><td>@x.AppliedAt.ToString("yyyy-MM-dd")</td><td><span class="badge status-@x.Status.ToLower()">@x.Status</span></td>
+                        <td>@if (scores.TryGetValue(x.ApplicationId, out var sc)) { <span class="ai-pill" style="--c:@(sc.MatchScore >= 80 ? "#10b981" : sc.MatchScore >= 65 ? "#6366f1" : sc.MatchScore >= 45 ? "#f59e0b" : "#f43f5e")">@sc.MatchScore%</span> } else { <span class="text-muted small">—</span> }</td>
                         <td class="text-end text-nowrap">
                             @if (!User.IsInRole(RoleNames.Employee)) { <a href="/records/JobApplication/@x.ApplicationId" class="btn btn-sm btn-outline-primary" title="Open with all connected records">View</a> }
                         <a asp-action="Details" asp-route-id="@x.ApplicationId" class="btn btn-sm btn-outline-primary">Details</a>
@@ -37,7 +48,7 @@
                 }
                 @if (!Model.Any())
                 {
-                    <tr><td colspan="5" class="text-center text-muted py-4">No records found.</td></tr>
+                    <tr><td colspan="6" class="text-center text-muted py-4">No records found.</td></tr>
                 }
             </tbody>
         </table>

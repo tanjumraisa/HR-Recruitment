@@ -52,8 +52,6 @@ namespace HR.Facade.Implementation
             new("new-joiners", "Employee new join list", "Employees who joined in a month", true, true, false),
             new("increment", "Increment and promotion report", "Promotions and salary increments of a year", false, true, false),
             new("punch-missing", "In-punch and out-punch missing", "Attendance days with a missing check-in or check-out", true, true, false),
-            new("fund-balance", "Fund balance", "Contributions, withdrawals and balance per fund member", false, false, false),
-            new("outsourced-salary", "Outsourced salary sheet", "Wages of outsourced workers for a month", true, true, false),
             new("travel-expense", "TA/DA expense report", "Travel expense claims of a month", true, true, false)
         };
 

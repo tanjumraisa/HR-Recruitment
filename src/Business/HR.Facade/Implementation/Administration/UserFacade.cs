@@ -111,7 +111,16 @@ namespace HR.Facade.Implementation
         public async Task EnsureAdminAsync(string fullName, string email, string password)
         {
             var existingAdmin = await _repo.GetByEmailAsync(email.Trim().ToLowerInvariant());
-            if (existingAdmin != null) return;
+            if (existingAdmin != null)
+            {
+                // Keep the admin's display name in step with appsettings.json (SeedAdmin:FullName).
+                if (!string.IsNullOrWhiteSpace(fullName) && existingAdmin.FullName != fullName.Trim())
+                {
+                    existingAdmin.FullName = fullName.Trim();
+                    await _repo.UpdateAsync(existingAdmin);
+                }
+                return;
+            }
 
             await AddUserAsync(new User
             {

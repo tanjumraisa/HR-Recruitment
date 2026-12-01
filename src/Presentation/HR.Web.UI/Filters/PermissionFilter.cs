@@ -30,6 +30,14 @@ namespace HR.Web.UI.Filters
 
         public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
         {
+            // Switched-off modules (ModuleRegistry.Disabled) are not available at all.
+            var requested = context.RouteData.Values["controller"]?.ToString() ?? "";
+            if (ModuleRegistry.IsDisabledController(requested))
+            {
+                context.Result = new NotFoundResult();
+                return;
+            }
+
             var user = context.HttpContext.User;
             if (user.Identity?.IsAuthenticated == true && !user.IsInRole(RoleNames.Admin)
                 && int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))

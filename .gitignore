@@ -426,3 +426,9 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# HRMS: settings saved from the admin pages (encrypted keys)
+**/App_Data/smtp-settings.json
+**/App_Data/ai-settings.json
+**/App_Data/keys/
+**/App_Data/DataProtection-Keys/

@@ -1,0 +1,88 @@
+@using HR.Entities
+@model List<JobApplication>
+@{
+    ViewData["Title"] = "AI Recruitment Assistant";
+    var scores = (Dictionary<int, AiScreening>)ViewBag.Scores;
+    var jobs = (List<JobOpening>)ViewBag.Jobs;
+    var jobId = ViewBag.JobId as int?;
+    var enabled = ViewBag.Enabled is true;
+    var screened = Model.Count(a => scores.ContainsKey(a.ApplicationId));
+    var strong = Model.Count(a => scores.TryGetValue(a.ApplicationId, out var s) && s.MatchScore >= 80);
+    var avg = screened == 0 ? 0 : (int)Model.Where(a => scores.ContainsKey(a.ApplicationId)).Average(a => scores[a.ApplicationId].MatchScore);
+    string Color(int v) => v >= 80 ? "#10b981" : v >= 65 ? "#6366f1" : v >= 45 ? "#f59e0b" : "#f43f5e";
+}
+
+<div class="hero mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-lg-7">
+            <h2>&#10024; AI Recruitment Assistant</h2>
+            <p>The AI reads each CV, compares it with the job requirements and ranks candidates by match score. It also suggests interview questions and writes job descriptions.</p>
+            @if (!enabled) { <span class="chip">&#9888;&#65039; AI is off – turn it on in Software Settings &rarr; AI settings</span> }
+        </div>
+        <div class="col-lg-5 hero-filters no-print">
+            <form method="get" class="row g-2 align-items-end">
+                <div class="col-8">
+                    <label>Job opening</label>
+                    <select name="jobId" class="form-select" onchange="this.form.submit()">
+                        <option value="">All jobs</option>
+                        @foreach (var j in jobs) { <option value="@j.JobOpeningId" selected="@(jobId == j.JobOpeningId)">@j.Title</option> }
+                    </select>
+                </div>
+            </form>
+            @if (enabled)
+            {
+                <form method="post" asp-action="ScreenAll" class="mt-2" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').innerText='AI is reading the CVs... (about 10 s each)';">
+                    <input type="hidden" name="jobId" value="@jobId" />
+                    <button class="btn btn-light btn-sm">&#9889; Screen all new applications (max 10)</button>
+                </form>
+                <form method="post" asp-action="ScreenAll" class="mt-2" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').innerText='AI is reading the CVs again...';">
+                    <input type="hidden" name="jobId" value="@jobId" />
+                    <input type="hidden" name="again" value="true" />
+                    <button class="btn btn-outline-light btn-sm">&#128260; Screen again (max 10) – use after adding CVs</button>
+                </form>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="dcard kpi k1"><div class="ic">&#128232;</div><div class="t">Applications</div><div class="v">@Model.Count</div></div></div>
+    <div class="col-6 col-lg-3"><div class="dcard kpi k2"><div class="ic">&#129302;</div><div class="t">AI screened</div><div class="v">@screened</div></div></div>
+    <div class="col-6 col-lg-3"><div class="dcard kpi k3"><div class="ic">&#11088;</div><div class="t">Strong matches</div><div class="v">@strong</div><div class="sub">Score 80% or more</div></div></div>
+    <div class="col-6 col-lg-3"><div class="dcard kpi k4"><div class="ic">&#128202;</div><div class="t">Average score</div><div class="v">@avg%</div></div></div>
+</div>
+
+<div class="card">
+    <div class="card-header">Candidate ranking</div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead><tr><th>#</th><th>Candidate</th><th>Job</th><th>Status</th><th style="width:220px">AI match</th><th>Recommendation</th><th></th></tr></thead>
+            <tbody>
+                @{ var rank = 0; }
+                @foreach (var a in Model)
+                {
+                    var has = scores.TryGetValue(a.ApplicationId, out var s);
+                    <tr class="clickable" onclick="location.href='/Applications/Details/@a.ApplicationId'">
+                        <td class="text-muted">@(has ? (++rank).ToString() : "–")</td>
+                        <td><div class="fw-semibold">@a.Candidate.FullName</div><div class="small text-muted">@a.Candidate.ExperienceYears yr · @a.Candidate.Skills</div></td>
+                        <td>@a.JobOpening.Title</td>
+                        <td><span class="badge status-@a.Status.ToLower()">@a.Status</span></td>
+                        <td>
+                            @if (has)
+                            {
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" style="height:9px"><div class="progress-bar" style="width:@s!.MatchScore%;background:@Color(s.MatchScore) !important"></div></div>
+                                    <b style="color:@Color(s.MatchScore)">@s.MatchScore%</b>
+                                </div>
+                            }
+                            else { <span class="text-muted small">Not screened</span> }
+                        </td>
+                        <td>@(has ? s!.Recommendation : "")</td>
+                        <td class="text-end"><a href="/Applications/Details/@a.ApplicationId" class="btn btn-sm btn-outline-primary">Open</a></td>
+                    </tr>
+                }
+                @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted py-4">No applications yet.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</div>

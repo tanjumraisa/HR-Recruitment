@@ -13,10 +13,66 @@ namespace HR.Web.UI.Controllers
     public class CandidatesController : AppController
     {
         private readonly ICandidateFacade _facade;
+        private readonly IWebHostEnvironment _env;
 
-        public CandidatesController(ICandidateFacade facade)
+        public CandidatesController(ICandidateFacade facade, IWebHostEnvironment env)
         {
             _facade = facade;
+            _env = env;
+        }
+
+        // HR uploads a CV (PDF / DOCX) for a candidate, e.g. one received by e-mail.
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> UploadCv(int id, IFormFile? file)
+        {
+            var candidate = await _facade.GetCandidateByIdAsync(id);
+            if (candidate == null) return NotFound();
+            if (file == null || file.Length == 0)
+            {
+                TempData["Error"] = "Please choose a PDF or DOCX file.";
+                return RedirectToAction(nameof(Index));
+            }
+            try
+            {
+                var (stored, original) = await ResumeStorage.SaveAsync(_env, file);
+                var oldFile = candidate.ResumePath;
+                await _facade.SetResumeAsync(id, stored, original);
+                ResumeStorage.Delete(_env, oldFile);
+                TempData["Success"] = $"CV uploaded for {candidate.FullName}.";
+            }
+            catch (BusinessException ex)
+            {
+                TempData["Error"] = ex.Message;
+            }
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Demo helper: attaches the sample CVs in App_Data/demo-cvs (file name = candidate name, e.g. Tahmid_Hasan.pdf).
+        [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.HrAdmin)]
+        public async Task<IActionResult> AttachDemoCvs()
+        {
+            var folder = Path.Combine(_env.ContentRootPath, "App_Data", "demo-cvs");
+            if (!Directory.Exists(folder))
+            {
+                TempData["Error"] = "Folder App_Data/demo-cvs was not found.";
+                return RedirectToAction(nameof(Index));
+            }
+            var files = Directory.GetFiles(folder, "*.pdf")
+                .ToDictionary(f => Path.GetFileNameWithoutExtension(f).Replace('_', ' ').Trim(), f => f, StringComparer.OrdinalIgnoreCase);
+            var count = 0;
+            foreach (var c in await _facade.GetCandidatesAsync())
+            {
+                if (!files.TryGetValue(c.FullName.Trim(), out var source)) continue;
+                Directory.CreateDirectory(ResumeStorage.Folder(_env));
+                var stored = Guid.NewGuid().ToString("N") + ".pdf";
+                System.IO.File.Copy(source, Path.Combine(ResumeStorage.Folder(_env), stored));
+                var oldFile = c.ResumePath;
+                await _facade.SetResumeAsync(c.CandidateId, stored, Path.GetFileName(source));
+                ResumeStorage.Delete(_env, oldFile);
+                count++;
+            }
+            TempData["Success"] = count == 0 ? "No candidate matched a demo CV file name." : $"Demo CVs attached to {count} candidate(s). Now run AI screening again.";
+            return RedirectToAction(nameof(Index));
         }
 
         public async Task<IActionResult> Index()

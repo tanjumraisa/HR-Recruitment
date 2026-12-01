@@ -19,13 +19,20 @@ namespace HR.Web.UI.Controllers
 
         // Database overview: every table, row count and relations.
         [Route("records")]
-        public async Task<IActionResult> Index() => View(await _records.GetTablesAsync());
+        public async Task<IActionResult> Index() =>
+            View((await _records.GetTablesAsync()).Where(t => !HR.Web.UI.Helpers.ModuleRegistry.IsDisabledEntity(t.EntityName)).ToList());
 
         [Route("records/{entity}/{id:int}")]
         public async Task<IActionResult> Show(string entity, int id)
         {
+            // Employees open in the tabbed employee profile.
+            if (entity.Equals("Employee", StringComparison.OrdinalIgnoreCase) && (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager)))
+                return RedirectToAction("Profile", "Employees", new { id });
+
+            if (HR.Web.UI.Helpers.ModuleRegistry.IsDisabledEntity(entity)) return NotFound();
             var details = await _records.GetDetailsAsync(entity, id);
             if (details == null) return NotFound();
+            details.Children = details.Children.Where(c => !HR.Web.UI.Helpers.ModuleRegistry.IsDisabledEntity(c.EntityName)).ToList();
             return View(details);
         }
     }

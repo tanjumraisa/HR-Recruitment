@@ -8,7 +8,15 @@
     <h4 class="mb-0">Candidates</h4>
     @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager) || User.IsInRole(RoleNames.Recruiter))
     {
-        <a asp-action="Create" class="btn btn-primary">+ Add</a>
+        <div class="d-flex gap-2">
+            @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager))
+            {
+                <form asp-action="AttachDemoCvs" method="post" class="m-0" onsubmit="return confirm('Attach the sample CVs from App_Data/demo-cvs to the matching candidates?');">
+                    <button class="btn btn-light">&#128206; Attach demo CVs</button>
+                </form>
+            }
+            <a asp-action="Create" class="btn btn-primary">+ Add</a>
+        </div>
     }
 </div>
 
@@ -20,7 +28,18 @@
                 @foreach (var x in Model)
                 {
                     <tr>
-                        <td>@x.FullName</td><td>@x.Email</td><td>@x.Phone</td><td>@x.ExperienceYears yr</td><td>@x.Skills</td><td>@if (x.ResumeFileName != null) { <a asp-controller="Resumes" asp-action="Download" asp-route-id="@x.CandidateId">Download</a> } else { <span class="text-muted">-</span> }</td>
+                        <td>@x.FullName</td><td>@x.Email</td><td>@x.Phone</td><td>@x.ExperienceYears yr</td><td>@x.Skills</td><td>
+                            @if (x.ResumeFileName != null) { <a asp-controller="Resumes" asp-action="Download" asp-route-id="@x.CandidateId">&#128196; Download</a> } else { <span class="text-muted small">No CV</span> }
+                            @if (!User.IsInRole(RoleNames.Employee))
+                            {
+                                <form asp-action="UploadCv" asp-route-id="@x.CandidateId" method="post" enctype="multipart/form-data" class="mt-1">
+                                    <label class="btn btn-sm btn-outline-primary mb-0">
+                                        &#11014; @(x.ResumeFileName == null ? "Upload CV" : "Replace")
+                                        <input type="file" name="file" accept=".pdf,.docx" hidden onchange="this.form.submit()" />
+                                    </label>
+                                </form>
+                            }
+                        </td>
                         <td class="text-end text-nowrap">
                             @if (!User.IsInRole(RoleNames.Employee)) { <a href="/records/Candidate/@x.CandidateId" class="btn btn-sm btn-outline-primary" title="Open with all connected records">View</a> }
                         

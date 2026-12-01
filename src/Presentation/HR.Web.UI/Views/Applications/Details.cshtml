@@ -4,12 +4,30 @@
     ViewData["Title"] = "Application details";
     var interviews = (List<Interview>)ViewBag.Interviews;
     var offer = ViewBag.Offer as OfferLetter;
+    var ai = ViewBag.Ai as AiScreening;
+    var aiEnabled = ViewBag.AiEnabled is true;
     var manual = ApplicationStatus.NextOf(Model.Status)
         .Where(s => s == ApplicationStatus.Shortlisted || s == ApplicationStatus.Rejected);
 }
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h4 class="mb-0">@Model.Candidate.FullName <small class="text-muted">for @Model.JobOpening.Title</small></h4>
     <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Back</a>
+</div>
+<div class="card mb-3 ai-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>&#10024; AI Recruitment Assistant</span>
+        @if (aiEnabled)
+        {
+            <form asp-action="AiScreen" asp-route-id="@Model.ApplicationId" method="post" class="m-0" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').innerText='Analysing CV...';">
+                <button class="btn btn-sm btn-primary">@(ai == null ? "Run AI screening" : "Screen again")</button>
+            </form>
+        }
+    </div>
+    <div class="card-body">
+        @if (ai != null) { <partial name="_AiScreening" model="ai" /> }
+        else if (aiEnabled) { <div class="text-muted">Not screened yet. Click <b>Run AI screening</b> to get a match score, strengths, missing skills and interview questions for this candidate.</div> }
+        else { <div class="text-muted">The AI assistant is off. An administrator can turn it on in <b>Software Settings &rarr; AI settings</b>.</div> }
+    </div>
 </div>
 <div class="row g-3">
     <div class="col-md-6"><div class="card"><div class="card-body">

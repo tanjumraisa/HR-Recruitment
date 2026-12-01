@@ -14,12 +14,48 @@ namespace HR.Web.UI.Controllers
     {
         private readonly IPayrollFacade _facade;
         private readonly IEmployeeFacade _employeeFacade;
+        private readonly IAttendanceFacade _attendance;
 
-        public PayrollController(IPayrollFacade facade, IEmployeeFacade employeeFacade)
+        public PayrollController(IPayrollFacade facade, IEmployeeFacade employeeFacade, IAttendanceFacade attendance)
         {
             _facade = facade;
             _employeeFacade = employeeFacade;
+            _attendance = attendance;
         }
+
+        // Printable payslip (Ctrl+P / "Save as PDF"). Employees can open only their own.
+        public async Task<IActionResult> Payslip(int id)
+        {
+            var p = (await _facade.GetPayrollsAsync()).FirstOrDefault(x => x.PayrollId == id);
+            if (p == null) return NotFound();
+            if (User.IsInRole(RoleNames.Employee))
+            {
+                var me = await _employeeFacade.GetEmployeeByUserIdAsync(User.GetUserId());
+                if (me == null || me.EmployeeId != p.EmployeeId) return Forbid();
+            }
+            var rows = (await _attendance.GetAttendancesAsync())
+                .Where(a => a.EmployeeId == p.EmployeeId && a.Date.Month == p.Month && a.Date.Year == p.Year).ToList();
+            ViewBag.Breakdown = PayrollCalculator.Calculate(p.BasicSalary,
+                rows.Count(a => a.Status == AttendanceStatus.Absent), rows.Count(a => a.Status == AttendanceStatus.Late));
+            ViewBag.Present = rows.Count(a => a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late);
+            ViewBag.OnLeave = rows.Count(a => a.Status == AttendanceStatus.OnLeave);
+            return View(p);
+        }
+
+        // Download the payroll register as CSV (opens in Excel).
+        [Authorize(Roles = RoleNames.HrAdmin)]
+        public async Task<IActionResult> ExportCsv(int? month, int? year)
+        {
+            var items = (await _facade.GetPayrollsAsync())
+                .Where(x => (!month.HasValue || x.Month == month) && (!year.HasValue || x.Year == year)).ToList();
+            var sb = new System.Text.StringBuilder("Employee code,Employee,Month,Year,Basic,Allowance,Deduction,Net,Status\r\n");
+            foreach (var x in items)
+                sb.Append($"{Csv(x.Employee?.EmployeeCode)},{Csv(x.Employee?.User?.FullName)},{x.Month},{x.Year},{x.BasicSalary:0.00},{x.Allowance:0.00},{x.Deduction:0.00},{x.NetSalary:0.00},{x.Status}\r\n");
+            var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+            return File(bytes, "text/csv", $"payroll-{(month.HasValue ? $"{year}-{month:00}" : "all")}.csv");
+        }
+
+        private static string Csv(string? v) => "\"" + (v ?? "").Replace("\"", "\"\"") + "\"";
 
         public async Task<IActionResult> Index()
         {

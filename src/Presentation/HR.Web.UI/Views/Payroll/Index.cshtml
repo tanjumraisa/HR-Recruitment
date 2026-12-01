@@ -8,7 +8,10 @@
     <h4 class="mb-0">Payroll</h4>
     @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager))
     {
-        <a asp-action="Create" class="btn btn-primary">+ Add</a>
+        <div class="d-flex gap-2">
+            <a asp-action="ExportCsv" asp-route-month="@DateTime.Today.Month" asp-route-year="@DateTime.Today.Year" class="btn btn-outline-success">&#11015; Export this month (CSV)</a>
+            <a asp-action="Create" class="btn btn-primary">+ Add</a>
+        </div>
     }
 </div>
 
@@ -18,6 +21,7 @@
             <div class="col-auto"><label class="form-label mb-0">Month</label><input name="month" type="number" min="1" max="12" value="@DateTime.Today.Month" class="form-control" /></div>
             <div class="col-auto"><label class="form-label mb-0">Year</label><input name="year" type="number" value="@DateTime.Today.Year" class="form-control" /></div>
             <div class="col-auto"><button class="btn btn-outline-primary">Generate for all active employees</button></div>
+            <div class="col-12"><small class="text-muted">Rules: basic + 10% allowance − 5% statutory − unpaid absent days − ½ day for every 3 late check-ins (daily rate = basic ÷ 26).</small></div>
         </form>
     }
 <div class="card">
@@ -30,6 +34,7 @@
                     <tr>
                         <td>@x.Employee.User.FullName</td><td>@x.Month.ToMonthName() @x.Year</td><td>@x.BasicSalary.ToString("N2")</td><td>@x.Allowance.ToString("N2")</td><td>@x.Deduction.ToString("N2")</td><td>@x.NetSalary.ToString("N2")</td><td><span class="badge bg-secondary">@x.Status</span></td>
                         <td class="text-end text-nowrap">
+                            <a asp-action="Payslip" asp-route-id="@x.PayrollId" target="_blank" class="btn btn-sm btn-outline-dark" title="Printable payslip">&#128424; Payslip</a>
                             @if (!User.IsInRole(RoleNames.Employee)) { <a href="/records/Payroll/@x.PayrollId" class="btn btn-sm btn-outline-primary" title="Open with all connected records">View</a> }
                         
                         @if (x.Status == PayrollStatus.Generated && (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager)))

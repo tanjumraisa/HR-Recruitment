@@ -11,12 +11,20 @@ namespace HR.Facade.Implementation
     {
         private readonly IPayrollRepository _repo;
         private readonly IEmployeeRepository _employeeRepo;
+        private readonly IAttendanceRepository? _attendanceRepo;
         
 
         public PayrollFacade(IPayrollRepository repo, IEmployeeRepository employeeRepo)
         {
             _repo = repo;
             _employeeRepo = employeeRepo;
+        }
+
+        // Used by the app (DI picks the longest constructor): payroll is linked to attendance.
+        public PayrollFacade(IPayrollRepository repo, IEmployeeRepository employeeRepo, IAttendanceRepository attendanceRepo)
+            : this(repo, employeeRepo)
+        {
+            _attendanceRepo = attendanceRepo;
         }
 
         public async Task<List<Payroll>> GetPayrollsAsync()
@@ -79,21 +87,30 @@ namespace HR.Facade.Implementation
         }
 
         // Creates a payroll row for every active employee that does not have one yet.
+        // Attendance rules feed the salary: absent days are unpaid and every 3 lates cut half a day (PayrollCalculator).
         public async Task<int> GenerateForAllAsync(int month, int year)
         {
+            var monthRows = _attendanceRepo == null ? new List<Attendance>()
+                : (await _attendanceRepo.GetAllAsync()).Where(a => a.Date.Month == month && a.Date.Year == year).ToList();
+
             var created = 0;
             foreach (var emp in await _employeeRepo.GetActiveAsync())
             {
                 if (await _repo.ExistsAsync(emp.EmployeeId, month, year, 0)) continue;
+
+                var mine = monthRows.Where(a => a.EmployeeId == emp.EmployeeId).ToList();
+                var pay = PayrollCalculator.Calculate(emp.Salary,
+                    mine.Count(a => a.Status == AttendanceStatus.Absent),
+                    mine.Count(a => a.Status == AttendanceStatus.Late));
 
                 await AddPayrollAsync(new Payroll
                 {
                     EmployeeId = emp.EmployeeId,
                     Month = month,
                     Year = year,
-                    BasicSalary = emp.Salary,
-                    Allowance = Math.Round(emp.Salary * PayrollRules.AllowancePercent / 100m, 2),
-                    Deduction = Math.Round(emp.Salary * PayrollRules.DeductionPercent / 100m, 2)
+                    BasicSalary = pay.Basic,
+                    Allowance = pay.Allowance,
+                    Deduction = pay.TotalDeduction
                 });
                 created++;
             }

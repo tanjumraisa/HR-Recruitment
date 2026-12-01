@@ -1,0 +1,103 @@
+@model HR.Web.UI.Controllers.EmailSettingsViewModel
+@{
+    ViewData["Title"] = "Email settings";
+}
+
+<div class="page-head mb-3">
+    <h4 class="mb-0">&#9993; Email settings (SMTP)</h4>
+    <div class="text-muted small">When e-mail is on, every notification is also e-mailed to the user. Changes apply immediately.</div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <form method="post" asp-action="Index" class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Server and account</span>
+                @if (Model.Enabled) { <span class="badge status-active">E-mail is ON</span> } else { <span class="badge status-cancelled">E-mail is OFF</span> }
+            </div>
+            <div class="card-body">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+                <div class="form-check form-switch mb-3">
+                    <input asp-for="Enabled" class="form-check-input" role="switch" />
+                    <label asp-for="Enabled" class="form-check-label fw-semibold">Send notification e-mails</label>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="Host" class="form-label"></label>
+                        <input asp-for="Host" class="form-control" placeholder="smtp.gmail.com" />
+                        <span asp-validation-for="Host" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="Port" class="form-label"></label>
+                        <input asp-for="Port" class="form-control" />
+                        <span asp-validation-for="Port" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input asp-for="EnableSsl" class="form-check-input" />
+                            <label asp-for="EnableSsl" class="form-check-label"></label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="UserName" class="form-label"></label>
+                        <input asp-for="UserName" class="form-control" placeholder="yourname@gmail.com" autocomplete="off" />
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Password" class="form-label"></label>
+                        <input asp-for="Password" type="password" class="form-control" autocomplete="new-password"
+                               placeholder="@(Model.HasPassword ? "Saved – leave empty to keep it" : "16-letter Gmail app password")" />
+                        <span asp-validation-for="Password" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="FromEmail" class="form-label"></label>
+                        <input asp-for="FromEmail" class="form-control" placeholder="yourname@gmail.com" />
+                        <span asp-validation-for="FromEmail" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="FromName" class="form-label"></label>
+                        <input asp-for="FromName" class="form-control" />
+                        <span asp-validation-for="FromName" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-12">
+                        <label asp-for="AppBaseUrl" class="form-label"></label>
+                        <input asp-for="AppBaseUrl" class="form-control" placeholder="https://localhost:63620" />
+                        <div class="form-text">Used for the "Open in HRMS" button inside the e-mails.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="card-footer d-flex justify-content-end">
+                <button class="btn btn-primary">&#128190; Save settings</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-lg-4">
+        <form method="post" asp-action="Test" class="card mb-3">
+            <div class="card-header">Send a test e-mail</div>
+            <div class="card-body">
+                <input name="testTo" type="email" value="@Model.TestTo" class="form-control mb-2" placeholder="you@gmail.com" required />
+                <button class="btn btn-primary w-100" disabled="@(!Model.Enabled)">&#9993; Send test</button>
+                @if (!Model.Enabled) { <div class="form-text">Turn e-mail on and save first.</div> }
+            </div>
+        </form>
+
+        <div class="card">
+            <div class="card-header">Gmail setup</div>
+            <div class="card-body small">
+                <ol class="ps-3 mb-0">
+                    <li>Open <b>myaccount.google.com &rarr; Security</b>.</li>
+                    <li>Turn on <b>2-Step Verification</b>.</li>
+                    <li>Search <b>App passwords</b>, create one named "HRMS".</li>
+                    <li>Paste the 16-letter code in <b>App password</b> here.</li>
+                    <li>Server <code>smtp.gmail.com</code>, port <code>587</code>, SSL on.</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\Library\HR.DataAccess\HR.DataAccess.csproj" />
     <ProjectReference Include="..\..\Library\HR.Entities\HR.Entities.csproj" />
     <ProjectReference Include="..\..\Library\HR.Framework\HR.Framework.csproj" />
+    <ProjectReference Include="..\..\Library\HR.Integration\HR.Integration.csproj" />
   </ItemGroup>
 
 </Project>

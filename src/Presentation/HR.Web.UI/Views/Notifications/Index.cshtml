@@ -9,6 +9,18 @@
         <form asp-action="MarkAllRead" method="post"><button class="btn btn-sm btn-outline-secondary">Mark all as read</button></form>
     }
 </div>
+@if (User.IsInRole(HR.Framework.RoleNames.Admin))
+{
+    <form asp-action="SendTestEmail" method="post" class="card card-body mb-3 no-print">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label small mb-1">Send a test e-mail (checks the SMTP settings)</label>
+                <input name="to" type="email" class="form-control form-control-sm" placeholder="your.name@gmail.com" required />
+            </div>
+            <div class="col-md-3"><button class="btn btn-primary btn-sm w-100">&#9993; Send test e-mail</button></div>
+        </div>
+    </form>
+}
 <div class="list-group">
     @foreach (var n in Model)
     {

@@ -1,0 +1,68 @@
+@using HR.Entities
+@model Payroll
+@{
+    Layout = null;
+    var b = (PayBreakdown)ViewBag.Breakdown;
+    string T(decimal v) => "৳ " + v.ToString("#,0.00");
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Payslip – @Model.Employee?.User?.FullName – @Model.Month.ToMonthName() @Model.Year</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: "Segoe UI", Arial, sans-serif; background: #eef0f7; color: #1e1b4b; margin: 0; padding: 30px; }
+        .slip { max-width: 800px; margin: auto; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 40px rgba(30, 27, 75, .12); }
+        .head { background: linear-gradient(135deg, #6366f1, #a855f7 60%, #ec4899); color: #fff; padding: 26px 32px; display: flex; justify-content: space-between; align-items: center; }
+        .head h1 { margin: 0; font-size: 22px; } .head small { opacity: .9; }
+        .badge { background: rgba(255,255,255,.22); padding: 6px 14px; border-radius: 30px; font-weight: 600; }
+        .body { padding: 26px 32px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 30px; margin-bottom: 22px; font-size: 14px; }
+        .grid span { color: #4b5563; } .grid b { float: right; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th { text-align: left; background: #f3f0ff; padding: 9px 12px; } td { padding: 8px 12px; border-bottom: 1px solid #eee; } td:last-child, th:last-child { text-align: right; }
+        .net { margin-top: 18px; display: flex; justify-content: space-between; align-items: center; background: #ecfdf5; border: 2px solid #10b981; border-radius: 12px; padding: 14px 20px; font-size: 18px; }
+        .net b { font-size: 24px; color: #047857; }
+        .rule { font-size: 12px; color: #4b5563; margin-top: 16px; }
+        .sign { display: flex; justify-content: space-between; margin-top: 50px; font-size: 13px; color: #374151; } .sign div { border-top: 1px solid #9ca3af; padding-top: 6px; width: 200px; text-align: center; }
+        .tools { text-align: center; margin: 18px; }
+        .tools button { background: #6366f1; color: #fff; border: 0; padding: 10px 22px; border-radius: 10px; font-size: 15px; cursor: pointer; }
+        @@media print { body { background: #fff; padding: 0; } .slip { box-shadow: none; border-radius: 0; } .tools { display: none; } .head { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+    </style>
+</head>
+<body>
+    <div class="tools"><button onclick="window.print()">&#128424; Print / Save as PDF</button></div>
+    <div class="slip">
+        <div class="head">
+            <div><h1>HR &amp; Recruitment Management System</h1><small>Salary slip · confidential</small></div>
+            <span class="badge">@Model.Month.ToMonthName() @Model.Year</span>
+        </div>
+        <div class="body">
+            <div class="grid">
+                <div><span>Employee</span><b>@Model.Employee?.User?.FullName</b></div>
+                <div><span>Employee ID</span><b>@Model.Employee?.EmployeeCode</b></div>
+                <div><span>Days present</span><b>@ViewBag.Present</b></div>
+                <div><span>Days on leave</span><b>@ViewBag.OnLeave</b></div>
+                <div><span>Absent (unpaid)</span><b>@b.AbsentDays</b></div>
+                <div><span>Late check-ins</span><b>@b.LateCount</b></div>
+                <div><span>Daily rate</span><b>@T(b.DailyRate)</b></div>
+                <div><span>Status</span><b>@Model.Status</b></div>
+            </div>
+            <table>
+                <tr><th>Earnings</th><th>Amount</th></tr>
+                <tr><td>Basic salary</td><td>@T(Model.BasicSalary)</td></tr>
+                <tr><td>Allowance (house + medical, @PayrollRules.AllowancePercent%)</td><td>@T(Model.Allowance)</td></tr>
+                <tr><th>Deductions</th><th></th></tr>
+                <tr><td>Tax / provident fund (@PayrollRules.DeductionPercent%)</td><td>@T(b.StatutoryDeduction)</td></tr>
+                <tr><td>Unpaid absence (@b.AbsentDays day × @T(b.DailyRate))</td><td>@T(b.AbsenceDeduction)</td></tr>
+                <tr><td>Late rule (@b.LateCount lates → @b.LateDeductionDays day)</td><td>@T(b.LateDeduction)</td></tr>
+                <tr><td><b>Total deduction (recorded)</b></td><td><b>@T(Model.Deduction)</b></td></tr>
+            </table>
+            <div class="net"><span>Net pay</span><b>@T(Model.NetSalary)</b></div>
+            <div class="rule">Rule engine: net = basic + @PayrollRules.AllowancePercent% allowance − @PayrollRules.DeductionPercent% statutory − absent days × (basic ÷ @PayrollRules.WorkingDaysPerMonth) − ½ day for every @AttendanceRules.LatesPerHalfDayCut late check-ins. Generated @Model.GeneratedAt.ToLocalTime().ToString("dd MMM yyyy").</div>
+            <div class="sign"><div>Employee signature</div><div>HR Manager</div></div>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,30 @@
+@model HR.Entities.AiScreening
+@{
+    var color = Model.MatchScore >= 80 ? "#10b981" : Model.MatchScore >= 65 ? "#6366f1" : Model.MatchScore >= 45 ? "#f59e0b" : "#f43f5e";
+    string[] L(string? s) => (s ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
+<div class="row g-3 align-items-start">
+    <div class="col-md-3 text-center">
+        <div class="ai-ring mx-auto" style="--p:@Model.MatchScore;--c:@color"><span>@Model.MatchScore<small>%</small></span></div>
+        <div class="fw-bold mt-2" style="color:@color">@Model.Recommendation</div>
+        <div class="small text-muted">@(Model.UsedResume ? "CV analysed" : "Profile only (no CV)")</div>
+        <div class="small text-muted">@Model.CreatedAt.ToString("dd MMM yyyy HH:mm")</div>
+    </div>
+    <div class="col-md-9">
+        <p class="mb-3">@Model.Summary</p>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="ai-list ok"><h6>&#9989; Strengths</h6><ul>@foreach (var s in L(Model.Strengths)) { <li>@s</li> }</ul></div>
+            </div>
+            <div class="col-md-6">
+                <div class="ai-list gap"><h6>&#9888;&#65039; Missing skills</h6><ul>@foreach (var s in L(Model.MissingSkills)) { <li>@s</li> }</ul>
+                    @if (!L(Model.MissingSkills).Any()) { <div class="small text-muted">None found.</div> }</div>
+            </div>
+        </div>
+        @if (L(Model.InterviewQuestions).Any())
+        {
+            <div class="ai-list q mt-3"><h6>&#128172; Suggested interview questions</h6><ol>@foreach (var q in L(Model.InterviewQuestions)) { <li>@q</li> }</ol></div>
+        }
+        <div class="small text-muted mt-2">AI suggestion only – the hiring decision stays with HR.</div>
+    </div>
+</div>

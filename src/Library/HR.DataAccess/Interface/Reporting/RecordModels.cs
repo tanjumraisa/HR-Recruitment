@@ -85,6 +85,18 @@ namespace HR.DataAccess.Reporting
         public int RunningLoans { get; set; }
         public List<(string Name, DateTime Date)> UpcomingHolidays { get; set; } = new();
         public Dictionary<string, int> HeadcountByDepartment { get; set; } = new();
+        public List<ExpiringContractRow> ExpiringContracts { get; set; } = new();
+    }
+
+    public class ExpiringContractRow
+    {
+        public int EmployeeId { get; set; }
+        public string EmployeeCode { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Department { get; set; } = string.Empty;
+        public string ContractNo { get; set; } = string.Empty;
+        public DateTime EndDate { get; set; }
+        public int DaysLeft => (EndDate.Date - DateTime.Today).Days;
     }
 
     public class EmployeeSearchRow

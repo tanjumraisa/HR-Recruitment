@@ -70,6 +70,13 @@ namespace HR.Facade
             services.AddScoped<IReportRepository, ReportRepository>();
             services.AddScoped<IReportFacade, ReportFacade>();
             services.AddScoped<INotificationFacade, NotificationFacade>();
+
+            // AI Recruitment Assistant (needs IAiClient from HR.Integration: services.AddHrAi(...)).
+            services.AddScoped<IAiScreeningRepository, AiScreeningRepository>();
+            services.AddScoped<IAiRecruitmentFacade, AiRecruitmentFacade>();
+            // Default AI client (switched off) so projects that never call AddHrAi (HR.API, tests) still start.
+            services.TryAddSingleton(new HR.Integration.Ai.AiSettings());
+            services.TryAddSingleton<HR.Integration.Ai.IAiClient, HR.Integration.Ai.AiClientRouter>();
             services.AddScoped<IAuditLogFacade, AuditLogFacade>();
             services.AddScoped<IDemoDataFacade, DemoDataFacade>();
             services.AddScoped<IPermissionFacade, PermissionFacade>();

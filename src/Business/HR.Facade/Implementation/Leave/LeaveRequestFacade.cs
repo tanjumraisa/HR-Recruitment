@@ -11,12 +11,15 @@ namespace HR.Facade.Implementation
     {
         private readonly ILeaveRequestRepository _repo;
         private readonly ILeaveTypeRepository _typeRepo;
-        
+        private readonly INotificationFacade _notifications;
+        private readonly IUserRepository _users;
 
-        public LeaveRequestFacade(ILeaveRequestRepository repo, ILeaveTypeRepository typeRepo)
+        public LeaveRequestFacade(ILeaveRequestRepository repo, ILeaveTypeRepository typeRepo, INotificationFacade notifications, IUserRepository users)
         {
             _repo = repo;
             _typeRepo = typeRepo;
+            _notifications = notifications;
+            _users = users;
         }
 
         public async Task<List<LeaveRequest>> GetLeaveRequestsAsync()
@@ -36,6 +39,7 @@ namespace HR.Facade.Implementation
             await ValidateAsync(e, null);
             e.Status = LeaveStatus.Pending; e.ApprovedById = null; e.AppliedAt = DateTime.UtcNow;
             await _repo.AddAsync(e);
+            await NotifyApproversAsync(e.LeaveRequestId);
         }
 
         public async Task<bool> UpdateLeaveRequestAsync(LeaveRequest entity)
@@ -94,6 +98,37 @@ namespace HR.Facade.Implementation
             leave.Status = approve ? LeaveStatus.Approved : LeaveStatus.Rejected;
             leave.ApprovedById = approverEmployeeId;
             await _repo.UpdateAsync(leave);
+
+            // Tell the employee (bell notification + e-mail through the notification queue).
+            var period = Period(leave);
+            await _notifications.NotifyUserAsync(leave.Employee.UserId,
+                $"Leave {leave.Status.ToLower()}: {leave.LeaveType.Name}",
+                approve
+                    ? $"Your {leave.LeaveType.Name.ToLower()} for {period} has been approved. Enjoy your time off."
+                    : $"Your {leave.LeaveType.Name.ToLower()} for {period} has been rejected. Please contact HR for details.",
+                "/Leaves");
         }
+
+        // New request: notify every active Admin and HR Manager (except the employee himself).
+        private async Task NotifyApproversAsync(int leaveRequestId)
+        {
+            var leave = await _repo.GetByIdAsync(leaveRequestId);
+            if (leave == null) return;
+            var approvers = (await _users.GetAllAsync())
+                .Where(u => u.IsActive && (u.RoleId == RoleIds.Admin || u.RoleId == RoleIds.HRManager) && u.UserId != leave.Employee.UserId)
+                .Select(u => u.UserId).Distinct().ToList();
+            foreach (var userId in approvers)
+            {
+                await _notifications.NotifyUserAsync(userId,
+                    $"New leave request: {leave.Employee.User.FullName}",
+                    $"{leave.Employee.User.FullName} ({leave.Employee.EmployeeCode}) applied for {leave.LeaveType.Name.ToLower()}, {Period(leave)}. Please approve or reject it.",
+                    "/Leaves");
+            }
+        }
+
+        private static string Period(LeaveRequest l) =>
+            l.TotalDays == 1
+                ? $"{l.FromDate:dd MMM yyyy} (1 day)"
+                : $"{l.FromDate:dd MMM} – {l.ToDate:dd MMM yyyy} ({l.TotalDays} days)";
     }
 }

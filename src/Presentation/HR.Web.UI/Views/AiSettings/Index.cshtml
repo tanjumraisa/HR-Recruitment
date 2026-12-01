@@ -1,0 +1,131 @@
+@using HR.Integration.Ai
+@model HR.Web.UI.Controllers.AiSettingsViewModel
+@{
+    ViewData["Title"] = "AI settings";
+}
+<div class="page-head mb-3">
+    <h4 class="mb-0">&#10024; AI settings</h4>
+    <div class="text-muted small">The AI Recruitment Assistant screens CVs, suggests interview questions and writes job descriptions. Choose Google Gemini (free) or Claude (paid).</div>
+</div>
+<div class="row g-3">
+    <div class="col-lg-8">
+        <form method="post" asp-action="Index" class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Connection</span>
+                @if (Model.Enabled) { <span class="badge status-active">AI is ON &middot; @Model.Provider</span> } else { <span class="badge status-cancelled">AI is OFF</span> }
+            </div>
+            <div class="card-body">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+                <div class="form-check form-switch mb-3">
+                    <input asp-for="Enabled" class="form-check-input" role="switch" />
+                    <label asp-for="Enabled" class="form-check-label fw-semibold">Turn on the AI assistant</label>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="Provider" class="form-label"></label>
+                        <select asp-for="Provider" class="form-select" id="Provider">
+                            <option value="@AiProviders.Gemini">Google Gemini (free)</option>
+                            <option value="@AiProviders.Claude">Anthropic Claude (paid)</option>
+                        </select>
+                        <span asp-validation-for="Provider" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Model" class="form-label"></label>
+                        <input asp-for="Model" class="form-control" list="aiModels" id="Model" />
+                        <datalist id="aiModels"></datalist>
+                        <div class="form-text">Any model name from the provider's website works.</div>
+                        <button type="button" id="loadModels" class="btn btn-sm btn-outline-primary mt-1">&#128269; Show models my key can use</button>
+                        <div id="modelList" class="small mt-2"></div>
+                    </div>
+                    <div class="col-12">
+                        <label asp-for="ApiKey" class="form-label"></label>
+                        <input asp-for="ApiKey" type="password" class="form-control" autocomplete="new-password"
+                               placeholder="@(Model.HasKey ? "Saved – leave empty to keep it" : "Paste the API key here")" />
+                        <span asp-validation-for="ApiKey" class="text-danger small"></span>
+                        <div class="form-text">Changing the provider needs that provider's own key.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="MaxTokens" class="form-label"></label>
+                        <input asp-for="MaxTokens" class="form-control" />
+                        <span asp-validation-for="MaxTokens" class="text-danger small"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="card-footer text-end"><button class="btn btn-primary">&#128190; Save settings</button></div>
+        </form>
+    </div>
+    <div class="col-lg-4">
+        <form method="post" asp-action="Test" class="card mb-3">
+            <div class="card-header">Test the connection</div>
+            <div class="card-body">
+                <button class="btn btn-primary w-100" disabled="@(!Model.Enabled)">&#129302; Send a test question</button>
+                @if (!Model.Enabled) { <div class="form-text">Turn the AI on and save first.</div> }
+            </div>
+        </form>
+        <div class="card" id="help-Gemini">
+            <div class="card-header">Free Gemini API key</div>
+            <div class="card-body small">
+                <ol class="ps-3 mb-0">
+                    <li>Open <b>aistudio.google.com</b> and sign in with a Google account.</li>
+                    <li>Click <b>Get API key &rarr; Create API key</b>.</li>
+                    <li>Copy the key (starts with <code>AIza</code>) and paste it here.</li>
+                    <li>No card is needed. The free tier has a per-minute and daily limit.</li>
+                </ol>
+            </div>
+        </div>
+        <div class="card" id="help-Claude">
+            <div class="card-header">Claude API key (paid)</div>
+            <div class="card-body small">
+                <ol class="ps-3 mb-0">
+                    <li>Open <b>console.anthropic.com</b> and sign up.</li>
+                    <li>Add credit under <b>Billing</b>.</li>
+                    <li><b>API keys &rarr; Create key</b>, paste it here (starts with <code>sk-ant-</code>).</li>
+                </ol>
+            </div>
+        </div>
+        <div class="small text-white-50 mt-2">Keys are stored encrypted in App_Data, never in plain text.</div>
+    </div>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        // Suggested models and help box follow the chosen provider.
+        (function () {
+            var models = {
+                Gemini: ['gemini-3.8-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'],
+                Claude: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-opus-4-1']
+            };
+            var provider = document.getElementById('Provider'), model = document.getElementById('Model'), list = document.getElementById('aiModels');
+            function refresh(changed) {
+                var p = provider.value;
+                list.innerHTML = models[p].map(function (m) { return '<option value="' + m + '">'; }).join('');
+                document.getElementById('help-Gemini').style.display = p === 'Gemini' ? '' : 'none';
+                document.getElementById('help-Claude').style.display = p === 'Claude' ? '' : 'none';
+                if (changed) model.value = models[p][0];
+            }
+            provider.addEventListener('change', function () { refresh(true); });
+            // Ask Google which models this key may use, and let the user click one.
+            document.getElementById('loadModels').addEventListener('click', async function () {
+                var box = document.getElementById('modelList');
+                if (provider.value !== 'Gemini') { box.innerHTML = '<span class="text-muted">Only for Gemini.</span>'; return; }
+                box.innerHTML = '<span class="text-muted">Loading...</span>';
+                try {
+                    var res = await fetch('/AiSettings/Models');
+                    var json = await res.json();
+                    if (!json.ok) { box.innerHTML = '<span class="text-danger"></span>'; box.firstChild.textContent = json.error; return; }
+                    list.innerHTML = json.models.map(function (m) { return '<option value="' + m.id + '">'; }).join('');
+                    box.innerHTML = 'Click a model, then Save settings:<br>';
+                    json.models.forEach(function (m) {
+                        var b = document.createElement('button');
+                        b.type = 'button'; b.className = 'btn btn-sm btn-light border m-1'; b.textContent = m.id;
+                        b.title = m.name;
+                        b.onclick = function () { model.value = m.id; };
+                        box.appendChild(b);
+                    });
+                    if (!json.models.length) box.innerHTML = '<span class="text-danger">No models found for this key.</span>';
+                } catch (e) { box.innerHTML = '<span class="text-danger">Could not load the model list.</span>'; }
+            });
+            refresh(false);
+        })();
+    </script>
+}

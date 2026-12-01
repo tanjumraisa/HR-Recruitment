@@ -10,6 +10,7 @@ namespace HR.DataAccess
     //  1. AuditLog row for each insert / update / delete (with the changed columns),
     //  2. ApplicationStatusHistory row when a job application changes status,
     //  3. Notification to the candidate when his application status changes.
+    //  4. Every new Notification row is handed to the e-mail queue (SMTP e-mail to the user).
     public partial class ApplicationDbContext
     {
         private bool _writingAudit;
@@ -21,6 +22,12 @@ namespace HR.DataAccess
         {
             if (_writingAudit || SkipAudit)
                 return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+            // Notifications added directly (e.g. NotificationFacade.NotifyUserAsync); their ids exist after the save.
+            var newNotifications = ChangeTracker.Entries<Notification>()
+                .Where(e => e.State == EntityState.Added)
+                .Select(e => e.Entity)
+                .ToList();
 
             var audits = new List<(EntityEntry Entry, string Action, string Changes)>();
             var statusChanges = new List<(JobApplication Application, string? FromStatus)>();
@@ -64,6 +71,7 @@ namespace HR.DataAccess
             }
 
             var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            QueueEmails(newNotifications);
             if (audits.Count == 0 && statusChanges.Count == 0) return result;
 
             _writingAudit = true;
@@ -123,6 +131,7 @@ namespace HR.DataAccess
                 }
 
                 await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+                QueueEmails(added.OfType<Notification>());
                 foreach (var item in added) Entry(item).State = EntityState.Detached;
             }
             finally
@@ -130,6 +139,16 @@ namespace HR.DataAccess
                 _writingAudit = false;
             }
             return result;
+        }
+
+        // Hands saved notifications to the e-mail queue. Never lets an e-mail problem break the save.
+        private void QueueEmails(IEnumerable<Notification> notifications)
+        {
+            if (_emailQueue == null) return;
+            foreach (var n in notifications)
+            {
+                if (n.NotificationId > 0) _emailQueue.Enqueue(n.NotificationId);
+            }
         }
 
         private static string Format(object? value) => value switch

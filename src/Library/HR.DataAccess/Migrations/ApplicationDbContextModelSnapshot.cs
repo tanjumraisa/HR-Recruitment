@@ -22,6 +22,58 @@ namespace HR.DataAccess.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("HR.Entities.AiScreening", b =>
+                {
+                    b.Property<int>("AiScreeningId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("AiScreeningId"));
+
+                    b.Property<int>("ApplicationId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("InterviewQuestions")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("MatchScore")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MissingSkills")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Recommendation")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Strengths")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<bool>("UsedResume")
+                        .HasColumnType("bit");
+
+                    b.HasKey("AiScreeningId");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.ToTable("AiScreenings");
+                });
+
             modelBuilder.Entity("HR.Entities.ApplicationStatusHistory", b =>
                 {
                     b.Property<int>("ApplicationStatusHistoryId")
@@ -4837,6 +4889,17 @@ namespace HR.DataAccess.Migrations
                     b.HasIndex("EmployeeId");
 
                     b.ToTable("WorkFromHomeRequests");
+                });
+
+            modelBuilder.Entity("HR.Entities.AiScreening", b =>
+                {
+                    b.HasOne("HR.Entities.JobApplication", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Application");
                 });
 
             modelBuilder.Entity("HR.Entities.ApplicationStatusHistory", b =>

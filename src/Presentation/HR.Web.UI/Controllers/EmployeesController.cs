@@ -18,9 +18,11 @@ namespace HR.Web.UI.Controllers
         private readonly IDesignationFacade _designationFacade;
         private readonly IEmployeeFacade _employeeFacade;
         private readonly IBranchFacade _branchFacade;
+        private readonly IRecordFacade _records;
 
-        public EmployeesController(IEmployeeFacade facade, IUserFacade userFacade, IDepartmentFacade departmentFacade, IDesignationFacade designationFacade, IEmployeeFacade employeeFacade, IBranchFacade branchFacade)
+        public EmployeesController(IEmployeeFacade facade, IUserFacade userFacade, IDepartmentFacade departmentFacade, IDesignationFacade designationFacade, IEmployeeFacade employeeFacade, IBranchFacade branchFacade, IRecordFacade records)
         {
+            _records = records;
             _branchFacade = branchFacade;
             _facade = facade;
             _userFacade = userFacade;
@@ -33,6 +35,15 @@ namespace HR.Web.UI.Controllers
         {
             var items = await _facade.GetEmployeesAsync();
             return View(items);
+        }
+
+        // Employee profile: header card + tabs (Detail, Education, Experience, Documents, Family, Bank, Career, Leave, Attendance, Payroll ...).
+        // Every connected table is loaded through the record facade, so new tables appear automatically.
+        public async Task<IActionResult> Profile(int id)
+        {
+            var details = await _records.GetDetailsAsync(nameof(Employee), id);
+            if (details == null) return NotFound();
+            return View(details);
         }
 
         [Authorize(Roles = RoleNames.HrAdmin)]
@@ -52,8 +63,8 @@ namespace HR.Web.UI.Controllers
                 try
                 {
                     await _facade.AddEmployeeAsync(model);
-                    TempData["Success"] = "Employee created.";
-                    return RedirectToAction(nameof(Index));
+                    TempData["Success"] = "Employee created. Add education, documents and other details in the tabs below.";
+                    return model.EmployeeId > 0 ? RedirectToAction(nameof(Profile), new { id = model.EmployeeId }) : RedirectToAction(nameof(Index));
                 }
                 catch (BusinessException ex)
                 {
@@ -84,7 +95,7 @@ namespace HR.Web.UI.Controllers
                 {
                     if (!await _facade.UpdateEmployeeAsync(model)) return NotFound();
                     TempData["Success"] = "Employee updated.";
-                    return RedirectToAction(nameof(Index));
+                    return RedirectToAction(nameof(Profile), new { id = model.EmployeeId });
                 }
                 catch (BusinessException ex)
                 {

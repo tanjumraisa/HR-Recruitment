@@ -1,0 +1,190 @@
+@using HR.DataAccess.Reporting
+@using HR.Web.UI.Filters
+@using HR.Web.UI.Helpers
+@model RecordDetails
+@*
+    Employee profile (like an HRM "employee-profile" page):
+    header card with photo/initials and key facts, then tabs. Each tab shows the connected tables
+    for this employee with Add / Edit buttons. Tables not mapped to a tab appear under "More".
+*@
+@{
+    var id = Model.Id;
+    var here = $"/Employees/Profile/{id}";
+
+    string F(string label) =>
+        Model.Fields.FirstOrDefault(f => f.Label.Equals(label, StringComparison.OrdinalIgnoreCase))?.Value ?? "";
+    var code = F("Employee code");
+    var name = F("User");
+    if (string.IsNullOrWhiteSpace(name)) { name = Model.Title; }
+    var status = F("Status");
+    var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpper(w[0])));
+    ViewData["Title"] = name;
+
+    var tabs = new List<(string Key, string Title, string Icon, string[] Entities)>
+    {
+        ("education",  "Education",  "\U0001F393", new[] { "EmployeeEducation", "TrainingEnrollment" }),
+        ("experience", "Experience", "\U0001F4BC", new[] { "EmployeeExperience", "EmployeeSkill" }),
+        ("documents",  "Documents",  "\U0001F4C4", new[] { "EmployeeDocument", "EmployeeContract" }),
+        ("family",     "Family",     "\U0001F46A", new[] { "Dependent" }),
+        ("bank",       "Bank",       "\U0001F3E6", new[] { "BankAccount" }),
+        ("career",     "Career",     "\U0001F4C8", new[] { "EmployeePromotion", "EmployeeTransfer", "PerformanceReview", "Goal", "TeamMember" }),
+        ("leave",      "Leave",      "\U0001F334", new[] { "LeaveRequest", "LeaveBalance", "LeaveWithdrawal", "CompensatoryLeave", "WorkFromHomeRequest" }),
+        ("attendance", "Attendance", "\U0001F4C5", new[] { "Attendance", "AttendanceCorrection", "OvertimeRecord", "EmployeeShift", "ShiftSwapRequest" }),
+        ("payroll",    "Payroll",    "\U0001F4B0", new[] { "Payroll", "EmployeeSalaryComponent", "Bonus", "LoanAdvance", "TravelExpense" })
+    };
+    var detailEntities = new[] { "EmployeeAddress", "EmergencyContact" };
+    var mapped = tabs.SelectMany(t => t.Entities).Concat(detailEntities).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var others = Model.Children.Where(c => !mapped.Contains(c.EntityName) && !ModuleRegistry.IsDisabledEntity(c.EntityName)).ToList();
+
+    List<RecordChildGroup> GroupsOf(string[] entities) =>
+        entities.SelectMany(e => Model.Children.Where(c => c.EntityName.Equals(e, StringComparison.OrdinalIgnoreCase))).ToList();
+    int CountOf(IEnumerable<RecordChildGroup> groups) => groups.Sum(g => g.Total);
+    var infoFields = Model.Fields.Where(f => !f.Label.Equals("User", StringComparison.OrdinalIgnoreCase)).ToList();
+}
+
+@{
+    // One connected table as a card: rows + Add / Edit / Open buttons.
+    void ChildCard(RecordChildGroup c, string tabKey)
+    {
+        var m = ModuleRegistry.ForEntity(c.EntityName);
+        var allowed = m != null && ModuleRegistry.IsAllowed(User, m.Roles) && Context.Can(c.EntityName + ".View");
+        var generic = ModuleRegistry.IsGeneric(c.EntityName);
+        var canAdd = allowed && generic && Context.Can(c.EntityName + ".Create");
+        var canEdit = allowed && generic && Context.Can(c.EntityName + ".Edit");
+        var back = Uri.EscapeDataString(here + "#" + tabKey);
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>@c.Title <span class="badge bg-secondary ms-1">@c.Total</span></span>
+                <span class="no-print">
+                    @if (allowed && !generic) { <a class="btn btn-sm btn-link" href="/@m!.Controller">Open @m!.Title.ToLower()</a> }
+                    @if (canAdd) { <a class="btn btn-sm btn-primary" href="/@m!.Controller/Create?@c.ForeignKey=@id&returnUrl=@back">+ Add</a> }
+                </span>
+            </div>
+            @if (c.Total == 0)
+            {
+                <div class="card-body text-muted small">No @c.Title.ToLower() recorded yet.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead><tr>@foreach (var col in c.Columns) { <th>@col</th> }<th class="no-print"></th></tr></thead>
+                        <tbody>
+                            @foreach (var r in c.Rows)
+                            {
+                                <tr>
+                                    @foreach (var cell in r.Cells) { <td>@cell</td> }
+                                    <td class="text-end text-nowrap no-print">
+                                        <a class="btn btn-sm btn-outline-primary" href="/records/@c.EntityName/@r.Id">View</a>
+                                        @if (canEdit) { <a class="btn btn-sm btn-outline-secondary" href="/@m!.Controller/Edit/@r.Id?returnUrl=@back">Edit</a> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (c.Total > c.Rows.Count) { <div class="card-footer small text-muted">Showing latest @c.Rows.Count of @c.Total. <a href="/@(m?.Controller)?@(c.ForeignKey)=@id">View all</a></div> }
+            }
+        </div>
+    }
+}
+
+@* ===================== Header ===================== *@
+<div class="profile-head mb-3">
+    <div class="profile-avatar">@initials</div>
+    <div class="flex-grow-1">
+        <div class="small opacity-75">Employee &middot; @code</div>
+        <h3 class="mb-1">@name</h3>
+        <div class="profile-facts">
+            <span>&#128188; @F("Designation")</span>
+            <span>&#127970; @F("Department")</span>
+            @if (!string.IsNullOrWhiteSpace(F("Branch"))) { <span>&#128205; @F("Branch")</span> }
+            <span>&#128197; Joined @F("Join date")</span>
+        </div>
+    </div>
+    <div class="text-end">
+        <span class="badge status-@status.ToLower() fs-6 mb-2 d-inline-block">@status</span>
+        <div class="d-flex gap-2 no-print">
+            <a href="/Employees" class="btn btn-sm btn-light">&larr; All employees</a>
+            @if (Context.Can("Employee.Edit")) { <a href="/Employees/Edit/@id" class="btn btn-sm btn-light">&#9998; Edit</a> }
+            <button type="button" onclick="window.print()" class="btn btn-sm btn-light">&#128424; Print</button>
+        </div>
+    </div>
+</div>
+
+@* ===================== Tabs ===================== *@
+<ul class="nav profile-tabs mb-3 no-print" role="tablist">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-detail" type="button">&#128100; Detail</button></li>
+    @foreach (var t in tabs)
+    {
+        var n = CountOf(GroupsOf(t.Entities));
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-@t.Key" type="button">@t.Icon @t.Title @if (n > 0) { <span class="cnt">@n</span> }</button></li>
+    }
+    @if (others.Any())
+    {
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-more" type="button">&#8230; More <span class="cnt">@CountOf(others)</span></button></li>
+    }
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="tab-detail">
+        <div class="row g-3">
+            <div class="col-lg-5">
+                <div class="card h-100">
+                    <div class="card-header">Information</div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            @foreach (var f in infoFields)
+                            {
+                                <div class="col-sm-6">
+                                    <div class="info-label">@f.Label</div>
+                                    <div class="info-value">
+                                        @if (f.LinkEntity != null) { <a href="/records/@f.LinkEntity/@f.LinkId">@f.Value</a> }
+                                        else { @(string.IsNullOrWhiteSpace(f.Value) ? "—" : f.Value) }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-7">
+                @foreach (var c in GroupsOf(detailEntities)) { ChildCard(c, "detail"); }
+            </div>
+        </div>
+    </div>
+
+    @foreach (var t in tabs)
+    {
+        var groups = GroupsOf(t.Entities);
+        <div class="tab-pane fade" id="tab-@t.Key">
+            @foreach (var c in groups) { ChildCard(c, t.Key); }
+            @if (!groups.Any()) { <div class="card card-body text-muted">Nothing to show in this tab.</div> }
+        </div>
+    }
+
+    @if (others.Any())
+    {
+        <div class="tab-pane fade" id="tab-more">
+            @foreach (var c in others.OrderByDescending(c => c.Total)) { ChildCard(c, "more"); }
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        // Open the tab named in the URL (#education) and keep the URL in step when tabs change.
+        (function () {
+            var key = location.hash.replace('#', '');
+            if (key) {
+                var btn = document.querySelector('[data-bs-target="#tab-' + key + '"]');
+                if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+            }
+            document.querySelectorAll('.profile-tabs [data-bs-toggle="tab"]').forEach(function (b) {
+                b.addEventListener('shown.bs.tab', function () {
+                    history.replaceState(null, '', '#' + b.getAttribute('data-bs-target').replace('#tab-', ''));
+                });
+            });
+        })();
+    </script>
+}

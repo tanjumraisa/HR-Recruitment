@@ -44,8 +44,28 @@ namespace HR.Web.UI.Helpers
 
         private static List<ModuleInfo>? _all;
 
+        // Modules switched off for this project (outside the HR & recruitment focus).
+        // They are hidden from the menu, profile tabs, reports and the database overview, and their
+        // pages return 404. The tables stay in the database, so removing a name here brings a module back.
+        public static readonly HashSet<string> Disabled = new(StringComparer.OrdinalIgnoreCase)
+        {
+            // Outsourced employees
+            "OutsourcingAgency", "OutsourcedEmployee", "OutsourcedAttendance", "OutsourcedSalary",
+            // Provident fund
+            "Fund", "FundMembership", "FundContribution", "FundWithdrawal",
+            // Canteen, surveys, HSE, labour cases, HR budget / audit
+            "CanteenItem", "CanteenMeal", "Survey", "SurveyQuestion", "SurveyResponse",
+            "HseIncident", "LabourCase", "HrBudget", "HrAudit"
+        };
+
+        public static bool IsDisabledEntity(string entityName) => Disabled.Contains(entityName);
+
+        // True when a URL controller belongs to a switched-off module, e.g. /OutsourcedEmployees.
+        public static bool IsDisabledController(string controller) =>
+            Generated.Any(g => Disabled.Contains(g.Entity) && g.Controller.Equals(controller, StringComparison.OrdinalIgnoreCase));
+
         public static IReadOnlyList<ModuleInfo> All => _all ??= Existing.Concat(Generated
-            .Where(g => g.Entity != "Notification")
+            .Where(g => g.Entity != "Notification" && !Disabled.Contains(g.Entity))
             .Select(g => g with
             {
                 Title = FixTitle(g.Title),
@@ -63,6 +83,22 @@ namespace HR.Web.UI.Helpers
 
         public static IEnumerable<ModuleInfo> InGroup(string group, ClaimsPrincipal user) =>
             All.Where(m => m.Group == group && IsAllowed(user, m.Roles));
+
+        // Employee detail tables are managed inside the employee profile tabs (/Employees/Profile/5),
+        // so they are not listed in the sidebar. Their screens and permissions still exist.
+        public static readonly HashSet<string> ProfileOnly = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "TeamMember", "EmployeeAddress", "EmergencyContact", "EmployeeEducation", "EmployeeExperience",
+            "EmployeeDocument", "EmployeeSkill", "Dependent", "BankAccount", "EmployeeContract"
+        };
+
+        // Screens shown in the sidebar menu.
+        public static IEnumerable<ModuleInfo> InMenu(string group, ClaimsPrincipal user) =>
+            InGroup(group, user).Where(m => !ProfileOnly.Contains(m.Entity));
+
+        // True for screens built on CrudController (support Create?EmployeeId=5 and Edit/5?returnUrl=...).
+        public static bool IsGeneric(string entityName) =>
+            !Existing.Any(m => m.Entity.Equals(entityName, StringComparison.OrdinalIgnoreCase));
 
         public static bool IsAllowed(ClaimsPrincipal user, string roles) =>
             string.IsNullOrEmpty(roles) || roles.Split(',').Any(user.IsInRole);
