@@ -32,6 +32,32 @@
             <a asp-action="PreviewBoard" target="_blank" class="btn btn-sm btn-outline-secondary">Preview</a>
             <form asp-action="PublishBoard" method="post" class="m-0"><button class="btn btn-sm btn-primary">Publish to job board</button></form>
         </div>
+        @{ var online = HR.Web.UI.Services.JobBoardSettingsStore.Load((IWebHostEnvironment)Context.RequestServices.GetService(typeof(IWebHostEnvironment))!); }
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-2 small">
+            @if (online.IsConfigured)
+            {
+                <span class="badge bg-success">Online apply: ON</span>
+                <span class="text-muted">Applications from the public page are saved in Google Sheets@(online.LastImport is DateTime li ? " · last import " + li.ToString("dd MMM, HH:mm") : "")</span>
+                <form asp-action="ImportOnline" method="post" class="m-0"><button class="btn btn-sm btn-outline-success">&#128229; Import online applications</button></form>
+            }
+            else
+            {
+                <span class="badge bg-secondary">Online apply: OFF</span>
+                <span class="text-muted">Job seekers can only apply by e-mail. Set up the free online form below.</span>
+            }
+        </div>
+        @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager))
+        {
+            <details class="mt-2">
+                <summary class="small fw-semibold">&#9881; Online apply settings (Google Apps Script)</summary>
+                <form asp-action="SaveOnlineApply" method="post" class="row g-2 align-items-end mt-1">
+                    <div class="col-md-7"><label class="form-label small mb-1">Web app URL</label><input name="formEndpoint" value="@online.FormEndpoint" class="form-control form-control-sm" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+                    <div class="col-md-3"><label class="form-label small mb-1">Secret key</label><input name="formKey" type="password" class="form-control form-control-sm" placeholder="@(string.IsNullOrEmpty(online.FormKey) ? "same as SECRET_KEY" : "saved - leave empty to keep")" autocomplete="off" /></div>
+                    <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Save</button></div>
+                    <div class="col-12 small text-muted">Setup guide: <code>docs/online-apply/Code.gs</code> (copy into Google Sheets → Extensions → Apps Script → Deploy as web app, access "Anyone").</div>
+                </form>
+            </details>
+        }
     </div>
 }
 

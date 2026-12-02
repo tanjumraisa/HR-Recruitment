@@ -36,6 +36,19 @@ namespace HR.Web.UI.Controllers
         // ?status=Shortlisted filters the list (used by the dashboard pipeline).
         public async Task<IActionResult> Index(string? status)
         {
+            // Applications sent from the public job board arrive automatically (checked at most every 2 minutes).
+            var online = JobBoardSettingsStore.Load(_env);
+            ViewBag.OnlineApplyOn = online.IsConfigured;
+            if (online.IsConfigured && (online.LastImport == null || DateTime.Now - online.LastImport > TimeSpan.FromMinutes(2)))
+            {
+                try
+                {
+                    var r = await ActivatorUtilities.CreateInstance<OnlineApplicationImporter>(HttpContext.RequestServices).ImportAsync();
+                    if (r.Imported > 0) ViewBag.OnlineImported = r.Imported;
+                }
+                catch (BusinessException) { /* form not reachable right now - the manual button shows the reason */ }
+            }
+
             var all = await _facade.GetJobApplicationsAsync();
             ViewBag.Counts = ApplicationStatus.All.ToDictionary(s => s, s => all.Count(a => a.Status == s));
             ViewBag.Status = status;

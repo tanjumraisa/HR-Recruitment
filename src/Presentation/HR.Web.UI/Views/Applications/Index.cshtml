@@ -7,18 +7,31 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div><h4 class="mb-0">Applications</h4><a href="/Ai" class="small">&#10024; Rank candidates with AI</a></div>
-    @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager) || User.IsInRole(RoleNames.Recruiter))
-    {
-        <a asp-action="Create" class="btn btn-primary">+ Add</a>
-    }
+    <div class="d-flex gap-2">
+        @if (ViewBag.OnlineApplyOn == true)
+        {
+            <form asp-controller="Jobs" asp-action="ImportOnline" method="post" class="m-0">
+                <input type="hidden" name="returnUrl" value="/Applications" />
+                <button class="btn btn-outline-success">&#128229; Import online applications</button>
+            </form>
+        }
+        @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager) || User.IsInRole(RoleNames.Recruiter))
+        {
+            <a asp-action="Create" class="btn btn-primary">+ Add</a>
+        }
+    </div>
 </div>
+@if (ViewBag.OnlineImported is int n)
+{
+    <div class="alert alert-success">&#128229; @n new application(s) arrived from the public job board.</div>
+}
 
 @{ var counts = ViewBag.Counts as Dictionary<string, int> ?? new(); string? cur = ViewBag.Status; }
 <div class="d-flex flex-wrap gap-2 mb-3">
-    <a href="/Applications" class="btn btn-sm @(cur == null ? "btn-light" : "btn-outline-light")">All (@ViewBag.Total)</a>
+    <a href="/Applications" class="btn btn-sm @(cur == null ? "btn-primary" : "btn-outline-secondary")">All (@ViewBag.Total)</a>
     @foreach (var c in counts)
     {
-        <a href="/Applications?status=@c.Key" class="btn btn-sm @(cur == c.Key ? "btn-light" : "btn-outline-light")">@c.Key (@c.Value)</a>
+        <a href="/Applications?status=@c.Key" class="btn btn-sm @(cur == c.Key ? "btn-primary" : "btn-outline-secondary")">@c.Key (@c.Value)</a>
     }
 </div>
 

@@ -145,6 +145,40 @@ namespace HR.Web.UI.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        // Online apply (Google Apps Script) settings: URL + secret key, kept in App_Data (not in Git).
+        [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.HrAdmin)]
+        public async Task<IActionResult> SaveOnlineApply([FromServices] IWebHostEnvironment env, string? formEndpoint, string? formKey)
+        {
+            formEndpoint = formEndpoint?.Trim();
+            if (!string.IsNullOrEmpty(formEndpoint) && !formEndpoint.StartsWith("https://script.google.com/", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Error"] = "The URL must be a Google Apps Script web-app link (https://script.google.com/macros/s/.../exec).";
+                return RedirectToAction(nameof(Index));
+            }
+            var s = JobBoardSettingsStore.Load(env);
+            s.FormEndpoint = formEndpoint;
+            if (!string.IsNullOrWhiteSpace(formKey)) s.FormKey = formKey.Trim();   // empty = keep the saved key
+            JobBoardSettingsStore.Save(env, s);
+            await Board.PublishAsync(await _facade.GetJobOpeningsAsync());
+            TempData["Success"] = "Online apply settings saved and the job board was regenerated with an \"Apply now\" form. Commit & push to put it online.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Pull new applications from the online form into HRMS.
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> ImportOnline(string? returnUrl)
+        {
+            try
+            {
+                var r = await ActivatorUtilities.CreateInstance<OnlineApplicationImporter>(HttpContext.RequestServices).ImportAsync();
+                TempData["Success"] = r.Imported == 0 && r.Skipped == 0
+                    ? "No new online applications."
+                    : $"{r.Imported} online application(s) imported." + (r.Skipped > 0 ? $" {r.Skipped} skipped: " + string.Join(" | ", r.Notes) : "");
+            }
+            catch (BusinessException ex) { TempData["Error"] = ex.Message; }
+            return !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? Redirect(returnUrl) : RedirectToAction(nameof(Index));
+        }
+
         // Preview the public page exactly as job seekers will see it.
         [HttpGet]
         public async Task<IActionResult> PreviewBoard()

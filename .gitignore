@@ -432,3 +432,4 @@ FodyWeavers.xsd
 **/App_Data/ai-settings.json
 **/App_Data/keys/
 **/App_Data/DataProtection-Keys/
+**/App_Data/jobboard-settings.json
