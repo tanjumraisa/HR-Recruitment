@@ -429,6 +429,74 @@ namespace HR.Facade.Implementation
             return report.Count == 0 ? "Today's demo data is already up to date." : "Today's demo data added: " + string.Join(", ", report) + ".";
         }
 
+        // Sample job openings for the public job board (safe to run again: existing titles are skipped).
+        public async Task<string> LoadDemoJobsAsync()
+        {
+            var admin = await _db.Users.FirstOrDefaultAsync(u => u.RoleId == RoleIds.Admin) ?? throw new BusinessException("Admin user not found.");
+            var depts = await _db.Departments.ToListAsync();
+            var desigs = await _db.Designations.ToListAsync();
+            if (depts.Count == 0 || desigs.Count == 0) throw new BusinessException("Add at least one department and designation first (or load the demo data).");
+            int Dept(string name) => (depts.FirstOrDefault(d => d.Name.Contains(name, StringComparison.OrdinalIgnoreCase)) ?? depts[0]).DepartmentId;
+            int Desig(string title) => (desigs.FirstOrDefault(d => d.Title.Contains(title, StringComparison.OrdinalIgnoreCase)) ?? desigs[0]).DesignationId;
+            var today = DateTime.Today;
+
+            var jobs = new (string Title, string Dept, string Desig, int Vac, decimal Min, decimal Max, string Type, int Days, string Desc, string Req)[]
+            {
+                ("Senior ASP.NET Core Developer", "Information", "Senior Software", 1, 70000, 95000, "Full-time", 20,
+                    "Design and build web applications and REST APIs with ASP.NET Core, lead code reviews and mentor junior developers.",
+                    "BSc in CSE or related field\n4+ years with C# and ASP.NET Core\nEntity Framework Core and SQL Server\nGit and unit testing"),
+                ("Junior Frontend Developer", "Information", "Software Engineer", 2, 30000, 45000, "Full-time", 25,
+                    "Build responsive user interfaces and connect them to our APIs.",
+                    "BSc in CSE\nHTML, CSS, JavaScript\nReact or Angular is a plus\nGood eye for design"),
+                ("QA / Software Test Engineer", "Information", "Software Engineer", 1, 35000, 50000, "Full-time", 18,
+                    "Plan and run manual and automated tests, report bugs and verify fixes before every release.",
+                    "BSc in CSE\n1+ year in software testing\nTest cases and bug tracking\nSelenium or Playwright is a plus"),
+                ("Software Engineering Intern", "Information", "Software Engineer", 3, 12000, 15000, "Internship", 30,
+                    "Three-month paid internship working with our development team on real projects.",
+                    "Final-year CSE / EEE student\nBasic C# or Java\nWillingness to learn"),
+                ("HR Executive - Recruitment", "Human", "HR Executive", 1, 32000, 42000, "Full-time", 15,
+                    "Manage job postings, screen CVs, schedule interviews and onboard new employees.",
+                    "BBA/MBA in HRM\n2 years in recruitment\nMS Excel and HRIS experience\nGood communication in Bangla and English"),
+                ("HR Intern", "Human", "HR Executive", 2, 10000, 12000, "Internship", 22,
+                    "Support the HR team with records, attendance reports and recruitment activities.",
+                    "BBA student (HRM major preferred)\nMS Office\nGood communication skills"),
+                ("Accounts Executive", "Accounts", "Accountant", 1, 35000, 45000, "Full-time", 17,
+                    "Prepare vouchers, bank reconciliation, VAT/TAX documents and monthly payroll sheets.",
+                    "BBA/MBA in Accounting or Finance\n2 years of experience\nTally or any ERP software\nMS Excel (advanced)"),
+                ("Payroll Officer", "Accounts", "Accountant", 1, 38000, 48000, "Full-time", 21,
+                    "Run monthly payroll, keep attendance-linked deductions correct and prepare payslips.",
+                    "Degree in Accounting / HRM\nPayroll experience\nKnowledge of Bangladesh labour law and tax"),
+                ("Sales Executive", "Sales", "Sales Executive", 4, 25000, 35000, "Full-time", 14,
+                    "Visit clients, generate new business and meet monthly sales targets.",
+                    "Any graduate\nGood communication and negotiation\nMotorbike riding licence is a plus"),
+                ("Digital Marketing Executive", "Sales", "Sales Executive", 1, 30000, 40000, "Full-time", 19,
+                    "Run Facebook / Google campaigns, manage social media pages and report results.",
+                    "Degree in Marketing or related\nFacebook Ads and Google Ads\nCanva / basic design\nContent writing in Bangla and English"),
+                ("Customer Support Officer (Part-time)", "Sales", "Sales Executive", 2, 15000, 18000, "Part-time", 12,
+                    "Answer customer calls and messages in the evening shift (4 hours per day).",
+                    "HSC or above\nPolite and patient\nComputer literate"),
+                ("Office Administrator", "Administration", "Office", 1, 22000, 28000, "Contract", 16,
+                    "Manage office supplies, vendors, meeting rooms and front desk.",
+                    "Any graduate\n1 year of admin experience\nMS Office"),
+            };
+
+            var existing = (await _db.JobOpenings.Select(j => j.Title).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var added = 0;
+            foreach (var j in jobs.Where(j => !existing.Contains(j.Title)))
+            {
+                Add(new JobOpening
+                {
+                    Title = j.Title, DepartmentId = Dept(j.Dept), DesignationId = Desig(j.Desig), Vacancies = j.Vac,
+                    Description = j.Desc, Requirements = j.Req, SalaryMin = j.Min, SalaryMax = j.Max, EmploymentType = j.Type,
+                    Deadline = today.AddDays(j.Days), Status = JobStatus.Open, PostedById = admin.UserId, CreatedAt = DateTime.UtcNow.AddDays(-(added % 4))
+                });
+                added++;
+            }
+            await _db.SaveChangesAsync();
+            _db.ChangeTracker.Clear();
+            return added == 0 ? "All sample jobs already exist." : $"{added} sample job opening(s) added and published (status Open).";
+        }
+
         private async Task SetStatusAsync(int employeeId, IEnumerable<DateTime> days, string status)
         {
             foreach (var d in days)

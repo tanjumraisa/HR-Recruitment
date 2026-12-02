@@ -77,6 +77,27 @@ namespace HR.UnitTests
         }
 
         [Fact]
+        public async Task Empty_or_gibberish_cv_gets_zero_and_insufficient_information()
+        {
+            _ai.Answer = "{\"cv_quality\": \"invalid\", \"score\": 10, \"recommendation\": \"Weak match\"}";
+
+            var result = await _facade.ScreenAsync(1, null, null);
+
+            Assert.Equal(0, result.MatchScore);
+            Assert.Equal("Insufficient information", result.Recommendation);
+        }
+
+        [Fact]
+        public async Task Recommendation_always_follows_the_score_band()
+        {
+            _ai.Answer = "{\"score\": 70, \"recommendation\": \"Possible match\"}";   // AI wording disagrees with the band
+
+            var result = await _facade.ScreenAsync(1, null, null);
+
+            Assert.Equal("Good match", result.Recommendation);   // 65-79 = Good match
+        }
+
+        [Fact]
         public async Task Unreadable_ai_answer_gives_a_clear_error()
         {
             _ai.Answer = "Sorry, I cannot help with that.";

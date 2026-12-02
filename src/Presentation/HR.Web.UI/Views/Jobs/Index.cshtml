@@ -2,6 +2,8 @@
 @model List<JobOpening>
 @{
     ViewData["Title"] = "Job openings";
+    var board = ViewBag.Board as HR.Web.UI.Services.JobBoardPublisher;
+    var openCount = Model.Count(j => j.Status == JobStatus.Open && j.Deadline.Date >= DateTime.Today);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -11,6 +13,27 @@
         <a asp-action="Create" class="btn btn-primary">+ Add</a>
     }
 </div>
+
+@if (board != null)
+{
+    <div class="card card-body mb-3 board-bar">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <div class="flex-fill">
+                <div class="fw-bold">&#127760; Public job board (for job seekers outside the company)</div>
+                <div class="small text-muted">
+                    @openCount open job(s) · @(board.LastPublished is DateTime t ? "last published " + t.ToString("dd MMM yyyy, HH:mm") : "not published yet") ·
+                    <a href="@board.PublicUrl" target="_blank" rel="noopener">@board.PublicUrl</a>
+                </div>
+            </div>
+            @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager))
+            {
+                <form asp-action="AddSampleJobs" method="post" class="m-0" onsubmit="return confirm('Add about 12 sample open jobs (IT, HR, Accounts, Sales, Admin)?');"><button class="btn btn-sm btn-outline-primary">+ Add sample jobs</button></form>
+            }
+            <a asp-action="PreviewBoard" target="_blank" class="btn btn-sm btn-outline-secondary">Preview</a>
+            <form asp-action="PublishBoard" method="post" class="m-0"><button class="btn btn-sm btn-primary">Publish to job board</button></form>
+        </div>
+    </div>
+}
 
 <div class="card">
     <div class="table-responsive">
@@ -27,6 +50,20 @@
                         @if (x.Status != JobStatus.Open)
                         {
                             <form asp-action="SetStatus" method="post" class="d-inline"><input type="hidden" name="id" value="@x.JobOpeningId" /><input type="hidden" name="status" value="Open" /><button class="btn btn-sm btn-outline-success">Publish</button></form>
+                        }
+                        @if (x.Status == JobStatus.Open && board != null)
+                        {
+                            var link = board.JobLink(x.JobOpeningId);
+                            var text = $"{x.Title} - we are hiring! Apply before {x.Deadline:dd MMM yyyy}: {link}";
+                            <span class="dropdown d-inline-block">
+                                <button class="btn btn-sm btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" type="button">Share</button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    <li><a class="dropdown-item" target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=@Uri.EscapeDataString(link)">LinkedIn</a></li>
+                                    <li><a class="dropdown-item" target="_blank" rel="noopener" href="https://www.facebook.com/sharer/sharer.php?u=@Uri.EscapeDataString(link)">Facebook</a></li>
+                                    <li><a class="dropdown-item" target="_blank" rel="noopener" href="https://wa.me/?text=@Uri.EscapeDataString(text)">WhatsApp</a></li>
+                                    <li><a class="dropdown-item" href="#" onclick="navigator.clipboard.writeText('@link'); this.textContent='Link copied'; return false;">Copy link</a></li>
+                                </ul>
+                            </span>
                         }
                         @if (x.Status == JobStatus.Open)
                         {

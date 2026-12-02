@@ -52,6 +52,9 @@ namespace HR.Facade.Implementation
                 if (ext == ".pdf") pdf = new AiDocument(resume, "application/pdf");
                 else if (ext == ".docx") cvText = DocumentText.FromDocx(resume);
             }
+            // A .docx with no real words (e.g. "hhh") counts as no CV at all.
+            var cvWords = System.Text.RegularExpressions.Regex.Matches(cvText, @"\p{L}{3,}").Count;
+            if (cvText.Length > 0 && cvWords < 15) cvText = string.Empty;
             var usedResume = pdf != null || cvText.Length > 0;
 
             var prompt = new StringBuilder();
@@ -90,9 +93,12 @@ namespace HR.Facade.Implementation
             prompt.AppendLine("- 0-44: a different field or most requirements missing.");
             prompt.AppendLine("- Less experience than required must lower the score. A skills list without evidence counts less than real work or projects.");
             prompt.AppendLine("- Without a CV, do not give more than 75, because the claims cannot be checked.");
+            prompt.AppendLine("- If the CV is empty, unreadable, random letters / gibberish, or contains no real education, work or skill information, set \"cv_quality\" to \"invalid\" and the score to 0. Never give points for an empty or meaningless CV.");
+            prompt.AppendLine("- Give points ONLY for evidence that matches a requirement. Unrelated skills (e.g. 'typing' for an HR role) earn 0.");
             prompt.AppendLine();
             prompt.AppendLine("Return this JSON:");
-            prompt.AppendLine("{\"score\": <integer 0-100, how well the candidate fits the job>,");
+            prompt.AppendLine("{\"cv_quality\": \"ok\" | \"invalid\",");
+            prompt.AppendLine(" \"score\": <integer 0-100, how well the candidate fits the job>,");
             prompt.AppendLine(" \"recommendation\": \"Strong match\" | \"Good match\" | \"Possible match\" | \"Weak match\",");
             prompt.AppendLine(" \"summary\": \"<3-4 sentences for HR>\",");
             prompt.AppendLine(" \"strengths\": [\"<up to 5 short points>\"],");
@@ -104,12 +110,19 @@ namespace HR.Facade.Implementation
             var root = json.RootElement;
 
             var score = root.TryGetProperty("score", out var s) && s.TryGetInt32(out var v) ? Math.Clamp(v, 0, 100) : 0;
+            // Guard rail: an empty / meaningless CV and profile can never get a match score.
+            var invalid = string.Equals(Str(root, "cv_quality"), "invalid", StringComparison.OrdinalIgnoreCase)
+                          || (!usedResume && string.IsNullOrWhiteSpace(c.Skills) && c.ExperienceYears == 0 && string.IsNullOrWhiteSpace(app.CoverLetter));
+            if (invalid) score = 0;
             var screening = new AiScreening
             {
                 ApplicationId = applicationId,
                 MatchScore = score,
-                Recommendation = Cut(Str(root, "recommendation") ?? RecommendationFor(score), 30)!,
-                Summary = Cut(Str(root, "summary"), 2000),
+                // The label always follows the score (same score = same label), not the AI's wording.
+                Recommendation = invalid ? "Insufficient information" : RecommendationFor(score),
+                Summary = Cut(invalid
+                    ? "The CV / profile does not contain real education, experience or skill information, so it cannot be matched. Ask the candidate to upload a proper CV. " + Str(root, "summary")
+                    : Str(root, "summary"), 2000),
                 Strengths = Cut(Lines(root, "strengths"), 2000),
                 MissingSkills = Cut(Lines(root, "missing_skills"), 2000),
                 InterviewQuestions = Cut(Lines(root, "interview_questions"), 4000),
