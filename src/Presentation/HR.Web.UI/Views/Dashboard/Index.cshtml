@@ -142,6 +142,27 @@ else
                         </form>
                     }
                 </div>
+                @if (User.IsInRole(RoleNames.Admin))
+                {
+                    <details class="text-end mt-2 small reset-pw">
+                        <summary>&#128273; Reset all employee passwords</summary>
+                        <form method="post" asp-action="ResetEmployeePasswords" class="d-flex justify-content-end gap-2 mt-2"
+                              onsubmit="return confirm('Set this password for ALL employee accounts? Admin and HR accounts are not changed.');">
+                            <input name="newPassword" type="text" class="form-control form-control-sm" style="max-width:200px" placeholder="New password (min 8, letters + numbers)" autocomplete="off" />
+                            <button class="btn btn-sm btn-light">Apply</button>
+                            <button name="useEmail" value="true" class="btn btn-sm btn-outline-light" title="Each employee's password becomes his own e-mail">Password = e-mail</button>
+                        </form>
+                    </details>
+                    <details class="text-end mt-1 small reset-pw">
+                        <summary>&#9993;&#65039; Change employee e-mail domain</summary>
+                        <form method="post" asp-action="ChangeEmailDomain" class="d-flex justify-content-end gap-2 mt-2"
+                              onsubmit="return confirm('Change the e-mail domain of ALL employee accounts? Employees will log in with the new e-mail.');">
+                            <span class="text-white align-self-center">name@@</span>
+                            <input name="domain" type="text" class="form-control form-control-sm" style="max-width:170px" placeholder="company.com" required autocomplete="off" />
+                            <button class="btn btn-sm btn-light">Apply</button>
+                        </form>
+                    </details>
+                }
             </div>
         </div>
     </div>
@@ -239,7 +260,7 @@ else
                 @foreach (var p in Model.PayrollByDepartment.OrderByDescending(p => p.Value))
                 {
                     var share = payTotal == 0 ? 0 : p.Value * 100 / payTotal;
-                    <div class="pay-row @(Model.SelectedDepartmentName == p.Label ? "sel" : "")">
+                    <div class="pay-row @(Model.SelectedDepartmentName == p.Label ? "sel" : "")" title="@p.Label">
                         <span class="lbl">@p.Label</span>
                         <span class="bar"><i style="width:@N(p.Value * 100 / payMax)%"></i></span>
                         <span class="pct">@N(share)%</span>
@@ -337,6 +358,37 @@ else
     </div>
 
     @Html.AntiForgeryToken()
+
+    @* ---- HR Copilot chatbot ---- *@
+    @if (!User.IsInRole(RoleNames.Employee))
+    {
+        <button id="copilotFab" class="copilot-fab no-print" onclick="toggleCopilot()" title="Ask HR Copilot">&#10024;<span>Ask HR Copilot</span></button>
+        <div id="copilot" class="copilot no-print" aria-live="polite">
+            <div class="cp-head">
+                <div><b>&#10024; HR Copilot</b><small>Answers from your live HR data</small></div>
+                <button onclick="toggleCopilot()" title="Close">&#10005;</button>
+            </div>
+            <div class="cp-body" id="cpBody">
+                <div class="cp-msg bot">Hi @User.Identity?.Name! Ask me about attendance, leave, payroll or recruitment. I read today's data and help you decide; approvals stay with you.</div>
+                @if (ViewBag.CopilotOn != true)
+                {
+                    <div class="cp-msg bot warn">AI is switched off. Turn it on in <a href="/AiSettings">AI settings</a> (free Gemini key).</div>
+                }
+            </div>
+            <div class="cp-chips" id="cpChips">
+                <button>Who is absent or late today?</button>
+                <button>Summarize pending leave requests</button>
+                <button>Any risks I should act on this week?</button>
+                <button>Which department costs the most?</button>
+                <button>Who should I interview next?</button>
+                <button>Draft a polite reminder e-mail to late employees</button>
+            </div>
+            <form class="cp-input" id="cpForm">
+                <input id="cpQ" placeholder="Ask anything about your HR data…" autocomplete="off" maxlength="1000" />
+                <button title="Send">&#10148;</button>
+            </form>
+        </div>
+    }
     <div class="toast-float" id="dashToast"></div>
     <script>
         const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -348,6 +400,31 @@ else
             const btn = document.getElementById('activityTabBtn');
             btn.classList.add('pulse'); setTimeout(() => btn.classList.remove('pulse'), 2500);
         }
+
+        // ---- HR Copilot ----
+        const cpHistory = [];
+        function toggleCopilot() { document.getElementById('copilot').classList.toggle('open'); document.getElementById('cpQ')?.focus(); }
+        function md(t) {   // tiny, safe formatter: escape first, then **bold**, bullets, /links
+            return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+                .replace(/(^|\s)(\/[A-Za-z][\w\/]*)/g, '$1<a href="$2">$2</a>')
+                .split('\n').map(l => /^\s*[-*•]\s+/.test(l) ? '<div class="li">' + l.replace(/^\s*[-*•]\s+/, '') + '</div>' : (l.trim() ? '<div>' + l + '</div>' : '<div class="sp"></div>')).join('');
+        }
+        function cpAdd(cls, html) { const b = document.getElementById('cpBody'); b.insertAdjacentHTML('beforeend', `<div class="cp-msg ${cls}">${html}</div>`); b.scrollTop = b.scrollHeight; return b.lastElementChild; }
+        async function cpAsk(q) {
+            q = q.trim(); if (!q) return;
+            document.getElementById('cpChips').classList.add('d-none');
+            cpAdd('me', esc(q));
+            const wait = cpAdd('bot typing', '<span></span><span></span><span></span>');
+            const token = document.querySelector('input[name=__RequestVerificationToken]').value;
+            try {
+                const res = await (await fetch('/Dashboard/Ask', { method: 'POST', headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                    body: JSON.stringify({ question: q, history: cpHistory.slice(-6) }) })).json();
+                wait.remove(); cpAdd(res.ok ? 'bot' : 'bot warn', md(res.answer));
+                if (res.ok) { cpHistory.push({ role: 'user', text: q }, { role: 'assistant', text: res.answer }); }
+            } catch { wait.remove(); cpAdd('bot warn', 'Could not reach the server.'); }
+        }
+        document.getElementById('cpForm')?.addEventListener('submit', e => { e.preventDefault(); const i = document.getElementById('cpQ'); cpAsk(i.value); i.value = ''; });
+        document.querySelectorAll('#cpChips button').forEach(b => b.addEventListener('click', () => cpAsk(b.textContent)));
 
         // Live employee search (debounced)
         let timer;

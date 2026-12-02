@@ -63,7 +63,9 @@ namespace HR.Web.UI.Controllers
                 try
                 {
                     await _facade.AddLeaveRequestAsync(model);
-                    TempData["Success"] = "Leave request created.";
+                    TempData["Success"] = User.IsInRole(RoleNames.Employee)
+                        ? "Your leave request was sent to HR. Status: Pending approval - you will be notified when HR decides."
+                        : "Leave request created (Pending). Approve it from the list or the dashboard.";
                     return RedirectToAction(nameof(Index));
                 }
                 catch (BusinessException ex)

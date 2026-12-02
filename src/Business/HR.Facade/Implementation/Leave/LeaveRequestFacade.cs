@@ -85,7 +85,7 @@ namespace HR.Facade.Implementation
 
             var used = await _repo.GetUsedDaysAsync(e.EmployeeId, e.LeaveTypeId, e.FromDate.Year, e.LeaveRequestId);
             if (used + e.TotalDays > type.DaysPerYear)
-                throw new BusinessException($"Leave balance exceeded: {type.Name} allows {type.DaysPerYear} days per year, {used} already used or pending.");
+                throw new BusinessException($"Leave balance exceeded: you asked for {e.TotalDays} day(s) of {type.Name}, but only {Math.Max(0, type.DaysPerYear - used)} of {type.DaysPerYear} days are left this year ({used} already used or pending).");
         }
 
         public async Task DecideAsync(int leaveRequestId, bool approve, int? approverEmployeeId)

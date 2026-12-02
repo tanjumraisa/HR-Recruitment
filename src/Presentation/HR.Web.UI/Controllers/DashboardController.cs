@@ -21,9 +21,11 @@ namespace HR.Web.UI.Controllers
         private readonly IEmployeeFacade _employees;
         private readonly IAuditLogFacade _audit;
         private readonly IWebHostEnvironment _env;
+        private readonly IUserFacade _users;
+        private readonly IHrAssistantFacade _copilot;
 
         public DashboardController(IJobApplicationFacade applicationFacade, IReportFacade reports, IRecordFacade records, IDemoDataFacade demo,
-            ILeaveRequestFacade leaves, IAttendanceFacade attendance, IEmployeeFacade employees, IAuditLogFacade audit, IWebHostEnvironment env)
+            ILeaveRequestFacade leaves, IAttendanceFacade attendance, IEmployeeFacade employees, IAuditLogFacade audit, IWebHostEnvironment env, IUserFacade users, IHrAssistantFacade copilot)
         {
             _applicationFacade = applicationFacade;
             _reports = reports;
@@ -34,6 +36,8 @@ namespace HR.Web.UI.Controllers
             _employees = employees;
             _audit = audit;
             _env = env;
+            _users = users;
+            _copilot = copilot;
         }
 
         public async Task<IActionResult> Index([FromQuery] ReportFilter filter, bool apply = false, DateTime? date = null, int? dept = null, string? preview = null)
@@ -42,6 +46,7 @@ namespace HR.Web.UI.Controllers
                 return RedirectToAction("MyApplications", "Careers");
 
             var vm = new HrmsDashboardViewModel();
+            ViewBag.CopilotOn = _copilot.IsEnabled;
             // Role switcher for demos: HR/Admin can preview what an employee sees.
             vm.PreviewAsEmployee = preview == "employee" && !User.IsInRole(RoleNames.Employee);
             if (User.IsInRole(RoleNames.Employee) || vm.PreviewAsEmployee)
@@ -170,6 +175,17 @@ namespace HR.Web.UI.Controllers
             }
         }
 
+        // HR Copilot chatbot: question + last messages in, answer out (JSON). Anti-forgery token comes in the request header.
+        public record CopilotRequest(string Question, List<ChatTurn>? History);
+
+        [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.Staff)]
+        public async Task<IActionResult> Ask([FromBody] CopilotRequest req)
+        {
+            try { return Json(new { ok = true, answer = await _copilot.AskAsync(req.Question, req.History ?? new()) }); }
+            catch (BusinessException ex) { return Json(new { ok = false, answer = ex.Message }); }
+            catch (Exception) { return Json(new { ok = false, answer = "Sorry, the assistant could not answer right now. Please try again." }); }
+        }
+
         // Live search for the "Find employee" box (JSON, typed-as-you-go).
         [Authorize(Roles = RoleNames.Staff)]
         public async Task<IActionResult> SearchEmployees(string? q, int? dept)
@@ -206,6 +222,30 @@ namespace HR.Web.UI.Controllers
             try { TempData["Success"] = await _demo.LoadTodayAsync(); }
             catch (BusinessException ex) { TempData["Error"] = ex.Message; }
             catch (Exception ex) { TempData["Error"] = "Today's demo data could not be added: " + (ex.InnerException?.Message ?? ex.Message); }
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Admin only: one new password for all employee accounts.
+        [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.AdminOnly)]
+        public async Task<IActionResult> ResetEmployeePasswords(string? newPassword, bool useEmail = false)
+        {
+            try
+            {
+                var n = await _users.ResetEmployeePasswordsAsync(newPassword, useEmail);
+                TempData["Success"] = useEmail
+                    ? $"Password changed for {n} employee account(s): each password is now the employee's own e-mail."
+                    : $"Password changed for {n} employee account(s).";
+            }
+            catch (BusinessException ex) { TempData["Error"] = ex.Message; }
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Admin only: change the e-mail domain of all employees (e.g. demo.hr -> company.com).
+        [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.AdminOnly)]
+        public async Task<IActionResult> ChangeEmailDomain(string domain)
+        {
+            try { TempData["Success"] = $"E-mail changed for {await _users.ChangeEmployeeEmailDomainAsync(domain)} employee account(s) to @{domain?.Trim().TrimStart('@')}."; }
+            catch (BusinessException ex) { TempData["Error"] = ex.Message; }
             return RedirectToAction(nameof(Index));
         }
 

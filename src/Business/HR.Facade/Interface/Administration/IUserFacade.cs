@@ -12,5 +12,7 @@ namespace HR.Facade.Interface
         Task<User> RegisterCandidateAsync(string fullName, string email, string? phone, string password);
         Task<User?> AuthenticateAsync(string email, string password);
         Task EnsureAdminAsync(string fullName, string email, string password);
+        Task<int> ResetEmployeePasswordsAsync(string? newPassword, bool useEmail = false);
+        Task<int> ChangeEmployeeEmailDomainAsync(string domain);
     }
 }

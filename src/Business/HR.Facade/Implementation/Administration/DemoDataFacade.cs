@@ -21,7 +21,9 @@ namespace HR.Facade.Implementation
             _db = db;
         }
 
-        public Task<bool> IsLoadedAsync() => _db.Users.AnyAsync(u => u.Email.EndsWith(DemoDomain));
+        // Demo e-mails can be moved to another domain later, so also look for the demo loan marker.
+        public async Task<bool> IsLoadedAsync() =>
+            await _db.Users.AnyAsync(u => u.Email.EndsWith(DemoDomain)) || await _db.LoanAdvances.IgnoreQueryFilters().AnyAsync(l => l.ReferenceNo.StartsWith("LN-DEMO-"));
 
         public async Task<string> LoadAsync()
         {
@@ -371,7 +373,7 @@ namespace HR.Facade.Implementation
             foreach (var e in emps.Skip(3).Take(2))
             {
                 if (!Free(e.EmployeeId, today, today.AddDays(1))) continue;
-                var l = Add(new LeaveRequest { EmployeeId = e.EmployeeId, LeaveTypeId = 2, FromDate = today, ToDate = today.AddDays(1), TotalDays = 2, Reason = "Fever and cold",
+                var l = Add(new LeaveRequest { EmployeeId = e.EmployeeId, LeaveTypeId = 2, FromDate = today, ToDate = today.AddDays(1), TotalDays = 2, Reason = "[Demo] Fever and cold - approved by HR yesterday",
                     Status = LeaveStatus.Approved, ApprovedById = hr.EmployeeId, AppliedAt = today.AddDays(-1) });
                 leaves.Add(l); newLeaves++;
                 var att = await _db.Attendances.FirstOrDefaultAsync(a => a.EmployeeId == e.EmployeeId && a.Date == today);

@@ -108,6 +108,50 @@ namespace HR.Facade.Implementation
             return result == PasswordVerificationResult.Failed ? null : user;
         }
 
+        // Admin tool: resets the password of every user with the Employee role (Admin / HR / candidates are not touched).
+        // useEmail = true -> each employee's password becomes his own e-mail (e.g. rahim.uddin@demo.hr), handy for demos.
+        public async Task<int> ResetEmployeePasswordsAsync(string? newPassword, bool useEmail = false)
+        {
+            newPassword = (newPassword ?? string.Empty).Trim();
+            if (!useEmail && (newPassword.Length < 8 || !newPassword.Any(char.IsLetter) || !newPassword.Any(char.IsDigit)))
+                throw new BusinessException("The new password must be at least 8 characters and contain letters and numbers.");
+
+            var count = 0;
+            foreach (var user in (await _repo.GetAllAsync()).Where(u => u.RoleId == RoleIds.Employee))
+            {
+                var plain = useEmail ? user.Email.Trim().ToLowerInvariant() : newPassword;
+                user.PasswordHash = _hasher.HashPassword(user, plain);   // stored as a hash, never plain text
+                await _repo.UpdateAsync(user);
+                count++;
+            }
+            return count;
+        }
+
+        // Admin tool: moves every employee e-mail to another domain, e.g. rahim.uddin@demo.hr -> rahim.uddin@company.com
+        public async Task<int> ChangeEmployeeEmailDomainAsync(string domain)
+        {
+            domain = (domain ?? string.Empty).Trim().TrimStart('@').ToLowerInvariant();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(domain, @"^[a-z0-9-]+(\.[a-z0-9-]+)+$"))
+                throw new BusinessException("Enter a valid domain, for example company.com");
+
+            var all = await _repo.GetAllAsync();
+            var taken = all.Select(u => u.Email.ToLowerInvariant()).ToHashSet();
+            var count = 0;
+            foreach (var user in all.Where(u => u.RoleId == RoleIds.Employee))
+            {
+                var local = user.Email.Split('@')[0];
+                var email = $"{local}@{domain}";
+                if (email == user.Email.ToLowerInvariant()) continue;
+                if (taken.Contains(email)) throw new BusinessException($"{email} is already used by another account.");
+                taken.Remove(user.Email.ToLowerInvariant());
+                taken.Add(email);
+                user.Email = email;
+                await _repo.UpdateAsync(user);
+                count++;
+            }
+            return count;
+        }
+
         public async Task EnsureAdminAsync(string fullName, string email, string password)
         {
             var existingAdmin = await _repo.GetByEmailAsync(email.Trim().ToLowerInvariant());

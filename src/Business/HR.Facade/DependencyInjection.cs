@@ -74,6 +74,7 @@ namespace HR.Facade
             // AI Recruitment Assistant (needs IAiClient from HR.Integration: services.AddHrAi(...)).
             services.AddScoped<IAiScreeningRepository, AiScreeningRepository>();
             services.AddScoped<IAiRecruitmentFacade, AiRecruitmentFacade>();
+            services.AddScoped<IHrAssistantFacade, HrAssistantFacade>();   // HR Copilot chatbot
             // Default AI client (switched off) so projects that never call AddHrAi (HR.API, tests) still start.
             services.TryAddSingleton(new HR.Integration.Ai.AiSettings());
             services.TryAddSingleton<HR.Integration.Ai.IAiClient, HR.Integration.Ai.AiClientRouter>();
