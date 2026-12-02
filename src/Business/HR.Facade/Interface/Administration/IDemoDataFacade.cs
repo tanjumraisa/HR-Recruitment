@@ -4,5 +4,6 @@ namespace HR.Facade.Interface
     {
         Task<bool> IsLoadedAsync();
         Task<string> LoadAsync();
+        Task<string> LoadTodayAsync();
     }
 }

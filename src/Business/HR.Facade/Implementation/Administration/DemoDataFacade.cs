@@ -304,6 +304,141 @@ namespace HR.Facade.Implementation
             }
         }
 
+        // "Today's demo": can be run any day, as often as you like. It only adds what is missing for today:
+        //   - attendance for every working day that has no rows yet (so charts have no gaps) incl. today with some late / absent
+        //   - 2 employees on approved leave today, 5 new pending leave requests (applied today)
+        //   - patterns for Smart insights: one frequent absentee, one with consecutive absences, one with 3+ lates this month
+        //   - 3 new job applications received today, contracts expiring within 30 days
+        public async Task<string> LoadTodayAsync()
+        {
+            var today = DateTime.Today;
+            var emps = await _db.Employees.Include(e => e.User).Where(e => e.Status == EmployeeStatus.Active).OrderBy(e => e.EmployeeId).ToListAsync();
+            if (emps.Count < 6) throw new BusinessException("Load the demo data first (needs at least 6 active employees).");
+            var rnd = new Random(today.DayOfYear);
+            var report = new List<string>();
+
+            // ---------- 1. attendance: fill missing working days (last 60 days) ----------
+            _db.SkipAudit = true;   // hundreds of rows: keep them out of the activity feed
+            try
+            {
+                var since = today.AddDays(-60);
+                var existing = (await _db.Attendances.Where(a => a.Date >= since).Select(a => new { a.EmployeeId, a.Date }).ToListAsync())
+                    .Select(a => (a.EmployeeId, a.Date.Date)).ToHashSet();
+                var approvedLeaves = await _db.LeaveRequests.Where(l => l.Status == LeaveStatus.Approved && l.ToDate >= since).ToListAsync();
+                var added = 0;
+                for (var d = since; d <= today; d = d.AddDays(1))
+                {
+                    if (d.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday) continue;
+                    foreach (var e in emps.Where(e => e.JoinDate <= d))
+                    {
+                        if (existing.Contains((e.EmployeeId, d))) continue;
+                        var onLeave = approvedLeaves.Any(l => l.EmployeeId == e.EmployeeId && l.FromDate.Date <= d && l.ToDate.Date >= d);
+                        var roll = rnd.Next(100);
+                        var a = new Attendance { EmployeeId = e.EmployeeId, Date = d };
+                        if (onLeave) a.Status = AttendanceStatus.OnLeave;
+                        else if (roll < 5) a.Status = AttendanceStatus.Absent;
+                        else if (roll < 15) { a.Status = AttendanceStatus.Late; a.CheckIn = new TimeSpan(9, 45 + rnd.Next(0, 40), 0); }
+                        else { a.Status = AttendanceStatus.Present; a.CheckIn = new TimeSpan(9, 5 + rnd.Next(0, 30), 0); }
+                        if (a.CheckIn != null && d < today) a.CheckOut = new TimeSpan(18, rnd.Next(0, 50), 0);
+                        Add(a); added++;
+                    }
+                }
+                await _db.SaveChangesAsync();
+                if (added > 0) report.Add($"{added} attendance rows");
+
+                // ---------- 2. patterns for Smart insights & alerts ----------
+                var workDays = Enumerable.Range(0, 30).Select(i => today.AddDays(-i))
+                    .Where(d => d.DayOfWeek is not (DayOfWeek.Friday or DayOfWeek.Saturday)).ToList();
+                var absentee = emps[emps.Count - 2];        // frequent absence: 4 days in the last 30
+                var streak = emps[emps.Count - 3];          // two absences in a row
+                var lateComer = emps[emps.Count - 4];       // 3 lates this month -> half-day cut
+                await SetStatusAsync(absentee.EmployeeId, workDays.Skip(2).Where((_, i) => i % 4 == 0).Take(4), AttendanceStatus.Absent);
+                await SetStatusAsync(streak.EmployeeId, workDays.Skip(1).Take(2), AttendanceStatus.Absent);
+                var monthDays = workDays.Where(d => d.Month == today.Month && d.Year == today.Year).Take(3).ToList();
+                if (monthDays.Count < 3) monthDays = workDays.Take(3).ToList();
+                await SetStatusAsync(lateComer.EmployeeId, monthDays, AttendanceStatus.Late);
+                await _db.SaveChangesAsync();
+                report.Add($"insight patterns ({absentee.User.FullName} frequent absence, {streak.User.FullName} consecutive absence, {lateComer.User.FullName} 3 lates)");
+            }
+            finally { _db.SkipAudit = false; }
+
+            // ---------- 3. leave: 2 on approved leave today, 5 pending (audited -> shows in Recent activity) ----------
+            var leaves = await _db.LeaveRequests.Where(l => l.Status == LeaveStatus.Pending || l.Status == LeaveStatus.Approved).ToListAsync();
+            bool Free(int empId, DateTime from, DateTime to) => !leaves.Any(l => l.EmployeeId == empId && l.FromDate <= to && l.ToDate >= from);
+            var hr = emps.First();
+            var reasons = new[] { "Family program", "Fever and cold", "Personal work", "Wedding in the family", "Doctor appointment", "Visiting home town" };
+            var newLeaves = 0;
+            foreach (var e in emps.Skip(3).Take(2))
+            {
+                if (!Free(e.EmployeeId, today, today.AddDays(1))) continue;
+                var l = Add(new LeaveRequest { EmployeeId = e.EmployeeId, LeaveTypeId = 2, FromDate = today, ToDate = today.AddDays(1), TotalDays = 2, Reason = "Fever and cold",
+                    Status = LeaveStatus.Approved, ApprovedById = hr.EmployeeId, AppliedAt = today.AddDays(-1) });
+                leaves.Add(l); newLeaves++;
+                var att = await _db.Attendances.FirstOrDefaultAsync(a => a.EmployeeId == e.EmployeeId && a.Date == today);
+                if (att != null) { att.Status = AttendanceStatus.OnLeave; att.CheckIn = null; att.CheckOut = null; }
+            }
+            var pendingTarget = 5 - await _db.LeaveRequests.CountAsync(l => l.Status == LeaveStatus.Pending && l.FromDate >= today);
+            foreach (var e in emps.Skip(5).OrderBy(_ => rnd.Next()))
+            {
+                if (pendingTarget <= 0) break;
+                var from = today.AddDays(rnd.Next(1, 12));
+                var days = rnd.Next(1, 4);
+                if (!Free(e.EmployeeId, from, from.AddDays(days - 1))) continue;
+                leaves.Add(Add(new LeaveRequest { EmployeeId = e.EmployeeId, LeaveTypeId = rnd.Next(1, 4), FromDate = from, ToDate = from.AddDays(days - 1), TotalDays = days,
+                    Reason = reasons[rnd.Next(reasons.Length)], Status = LeaveStatus.Pending, AppliedAt = DateTime.UtcNow }));
+                pendingTarget--; newLeaves++;
+            }
+            await _db.SaveChangesAsync();
+            if (newLeaves > 0) report.Add($"{newLeaves} leave requests");
+
+            // ---------- 4. recruitment: 3 applications received today ----------
+            var openJobs = await _db.JobOpenings.Where(j => j.Status == JobStatus.Open).ToListAsync();
+            var stamp = today.ToString("MMdd");
+            if (openJobs.Count > 0 && !await _db.Candidates.AnyAsync(c => c.Email.Contains(".d" + stamp + "@")))
+            {
+                var people = new[] { ("Nafisa Tabassum", "C#, ASP.NET Core, SQL Server, Git", 2), ("Rezaul Karim", "Recruitment, MS Excel, HR policy", 3), ("Ayon Saha", "JavaScript, React, C#", 1) };
+                var statuses = new[] { ApplicationStatus.Applied, ApplicationStatus.Shortlisted, ApplicationStatus.Applied };
+                for (var i = 0; i < people.Length; i++)
+                {
+                    var (name, skills, years) = people[i];
+                    var c = Add(new Candidate { FullName = name, Email = name.ToLowerInvariant().Replace(' ', '.') + ".d" + stamp + DemoDomain,
+                        Phone = "019" + rnd.Next(10000000, 99999999), Skills = skills, ExperienceYears = years });
+                    await _db.SaveChangesAsync();
+                    Add(new JobApplication { JobOpeningId = openJobs[i % openJobs.Count].JobOpeningId, CandidateId = c.CandidateId, Status = statuses[i],
+                        AppliedAt = DateTime.Now.AddMinutes(-30 * (i + 1)), CoverLetter = "I am very interested in this position and available to join soon." });
+                }
+                await _db.SaveChangesAsync();
+                report.Add("3 new applications");
+            }
+
+            // ---------- 5. contracts expiring within 30 days ----------
+            var limit = today.AddDays(30);
+            var expiring = await _db.EmployeeContracts.CountAsync(c => c.Status == "Active" && c.EndDate != null && c.EndDate >= today && c.EndDate <= limit);
+            if (expiring < 3)
+            {
+                var toChange = await _db.EmployeeContracts.Where(c => c.Status == "Active" && (c.EndDate == null || c.EndDate < today || c.EndDate > limit))
+                    .OrderBy(c => c.EmployeeContractId).Take(3 - expiring).ToListAsync();
+                for (var i = 0; i < toChange.Count; i++) toChange[i].EndDate = today.AddDays(6 + i * 9);
+                await _db.SaveChangesAsync();
+                if (toChange.Count > 0) report.Add($"{toChange.Count} contracts set to expire soon");
+            }
+
+            _db.ChangeTracker.Clear();
+            return report.Count == 0 ? "Today's demo data is already up to date." : "Today's demo data added: " + string.Join(", ", report) + ".";
+        }
+
+        private async Task SetStatusAsync(int employeeId, IEnumerable<DateTime> days, string status)
+        {
+            foreach (var d in days)
+            {
+                var a = await _db.Attendances.FirstOrDefaultAsync(x => x.EmployeeId == employeeId && x.Date == d);
+                if (a == null) { a = Add(new Attendance { EmployeeId = employeeId, Date = d }); }
+                a.Status = status;
+                a.CheckIn = status == AttendanceStatus.Late ? new TimeSpan(9, 52, 0) : status == AttendanceStatus.Absent ? null : a.CheckIn;
+                if (status == AttendanceStatus.Absent) a.CheckOut = null;
+            }
+        }
+
         private T Add<T>(T entity) where T : class
         {
             _db.Set<T>().Add(entity);

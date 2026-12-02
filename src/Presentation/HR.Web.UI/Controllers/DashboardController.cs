@@ -199,6 +199,16 @@ namespace HR.Web.UI.Controllers
             return File(bytes, "text/csv", $"attendance-{day:yyyy-MM-dd}.csv");
         }
 
+        // HR/Admin: adds today's demo activity (attendance, leave requests, applications, insight patterns). Safe to run daily.
+        [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.HrAdmin)]
+        public async Task<IActionResult> LoadTodayDemo()
+        {
+            try { TempData["Success"] = await _demo.LoadTodayAsync(); }
+            catch (BusinessException ex) { TempData["Error"] = ex.Message; }
+            catch (Exception ex) { TempData["Error"] = "Today's demo data could not be added: " + (ex.InnerException?.Message ?? ex.Message); }
+            return RedirectToAction(nameof(Index));
+        }
+
         // Admin only: fills sample employees, attendance, leave, payroll, jobs... once.
         [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.AdminOnly)]
         public async Task<IActionResult> LoadDemoData()

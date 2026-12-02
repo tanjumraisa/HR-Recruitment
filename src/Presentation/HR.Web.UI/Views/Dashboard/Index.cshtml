@@ -130,13 +130,18 @@ else
                     </div>
                     <div class="col-sm-2"><a href="/Dashboard" class="btn btn-light w-100" title="Reset filters">&#8635;</a></div>
                 </form>
-                @if (User.IsInRole(RoleNames.Admin))
-                {
-                    <form method="post" asp-action="LoadDemoData" class="text-end mt-2"
-                          onsubmit="return confirm('Load demo data (24 employees, attendance, leave, payroll, jobs)? This runs only once.');">
-                        <button class="btn btn-sm btn-warning">&#9889; Load demo data</button>
+                <div class="d-flex justify-content-end gap-2 mt-2">
+                    <form method="post" asp-action="LoadTodayDemo" onsubmit="return confirm('Add today\'s demo activity (attendance, leave requests, new applications)? Safe to run every day.');">
+                        <button class="btn btn-sm btn-light" title="Fills today's attendance, pending leaves, new applications and insight patterns">&#128197; Today's demo data</button>
                     </form>
-                }
+                    @if (User.IsInRole(RoleNames.Admin))
+                    {
+                        <form method="post" asp-action="LoadDemoData"
+                              onsubmit="return confirm('Load demo data (24 employees, attendance, leave, payroll, jobs)? This runs only once.');">
+                            <button class="btn btn-sm btn-warning">&#9889; Load demo data</button>
+                        </form>
+                    }
+                </div>
             </div>
         </div>
     </div>
