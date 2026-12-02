@@ -108,7 +108,16 @@
                 </details>
             }
         </nav>
-        <div class="side-foot">Signed in as <b>@role</b><br />&copy; @DateTime.Now.Year HRMS</div>
+        <div class="side-foot">
+            <div class="side-user">
+                <span class="avatar">@((User.Identity?.Name ?? "U").Substring(0, 1).ToUpper())</span>
+                <span class="who"><b>@User.Identity?.Name</b><small>@role</small></span>
+                <form asp-controller="Account" asp-action="Logout" method="post" class="m-0 ms-auto">
+                    <button class="side-logout" title="Log out">&#x23FB;</button>
+                </form>
+            </div>
+            <div class="side-copy">&copy; @DateTime.Now.Year HRMS &middot; v1.0</div>
+        </div>
     </aside>
     <div class="side-backdrop" onclick="document.body.classList.remove('side-open')"></div>
 
