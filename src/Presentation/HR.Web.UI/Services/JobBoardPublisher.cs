@@ -115,8 +115,12 @@ namespace HR.Web.UI.Services
                 var applyOnline = FormEndpoint.Length > 0
                     ? $"<button class=\"btn primary\" type=\"button\" data-apply=\"{j.JobOpeningId}\" data-title=\"{H(j.Title)}\">Apply now</button>"
                     : ApplyBaseUrl.Length > 0 ? $"<a class=\"btn primary\" href=\"{H(ApplyBaseUrl)}/Careers/Apply/{j.JobOpeningId}\" target=\"_blank\" rel=\"noopener\">Apply online</a>" : "";
+                // Apply by e-mail opens Gmail in the browser (not Outlook / the desktop mail app); "copy" is the fallback.
+                var subject = $"Application: {j.Title} (Job #{j.JobOpeningId})";
+                var body = $"Dear HR,\n\nI would like to apply for the position of {j.Title}. Please find my CV attached.\n\nName:\nPhone:\n\nThank you.";
                 var mail = ApplyEmail.Length > 0 && FormEndpoint.Length == 0
-                    ? $"<a class=\"btn {(applyOnline.Length > 0 ? "" : "primary")}\" href=\"mailto:{H(ApplyEmail)}?subject={U($"Application: {j.Title} (Job #{j.JobOpeningId})")}&amp;body={U($"Dear HR,\n\nI would like to apply for the position of {j.Title}. Please find my CV attached.\n\nName:\nPhone:\n\nThank you.")}\">Apply by e-mail</a>"
+                    ? $"<a class=\"btn {(applyOnline.Length > 0 ? "" : "primary")}\" target=\"_blank\" rel=\"noopener\" href=\"https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={U(ApplyEmail)}&amp;su={U(subject)}&amp;body={U(body)}\">Apply via Gmail</a>"
+                      + $"<a class=\"btn\" href=\"#\" onclick=\"navigator.clipboard.writeText('{H(ApplyEmail)}');this.textContent='E-mail copied: {H(ApplyEmail)}';return false;\">Copy HR e-mail</a>"
                     : "";
                 var shareText = $"{j.Title} – {Company} is hiring! Apply before {j.Deadline:dd MMM yyyy}: {link}";
 
