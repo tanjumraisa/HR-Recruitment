@@ -1,6 +1,7 @@
 using HR.DataAccess.Interface;
 using HR.Entities;
 using HR.Facade.Interface;
+using HR.Framework;
 
 namespace HR.Facade.Implementation
 {
@@ -10,5 +11,11 @@ namespace HR.Facade.Implementation
         {
         }
 
+        // The result must match the selected result type (CGPA 0-4, GPA 0-5, Division/Class First-Third, Grade, Percentage).
+        protected override Task ValidateAsync(EmployeeEducation e, EmployeeEducation? existing)
+        {
+            e.Result = EducationRules.Normalize(e.ResultType, e.Result);
+            return Task.CompletedTask;
+        }
     }
 }

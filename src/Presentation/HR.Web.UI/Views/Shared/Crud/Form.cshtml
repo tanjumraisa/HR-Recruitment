@@ -4,11 +4,14 @@
     var title = (Model.IsNew ? "Add " : "Edit ") + EntityMeta.Words(Model.Meta.Type.Name).ToLower();
     ViewData["Title"] = title;
     var id = Model.Meta.KeyOf(Model.Entity);
+    // Fields filled automatically from the selected employee (old salary, from designation / department / workstation).
+    var autoFields = new Dictionary<string, string> { ["OldSalary"] = "salary", ["FromDesignationId"] = "designationId", ["FromDepartmentId"] = "departmentId", ["FromBranchId"] = "branchId" };
+    var hasAuto = Model.Meta.Fields.Any(x => x.Name == "EmployeeId") && Model.Meta.Fields.Any(x => autoFields.ContainsKey(x.Name));
     string? Error(string name) => ViewData.ModelState.TryGetValue(name, out var s) && s.Errors.Count > 0 ? s.Errors[0].ErrorMessage : null;
 }
 
 <div class="row justify-content-center">
-    <div class="col-xl-9">
+    <div class="col-12">
         <div class="card">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start">
@@ -31,7 +34,7 @@
                             var star = f.Required ? " *" : "";
                             if (f.Kind == FieldKind.Bool)
                             {
-                                <div class="col-md-6">
+                                <div class="col-md-6 col-xl-4">
                                     <div class="form-check mt-4">
                                         <input type="checkbox" class="form-check-input" id="@f.Name" name="@f.Name" value="true" checked="@(f.Prop.GetValue(Model.Entity) is true)" />
                                         <input type="hidden" name="@f.Name" value="false" />
@@ -40,12 +43,13 @@
                                 </div>
                                 continue;
                             }
-                            <div class="@(f.Kind == FieldKind.TextArea ? "col-12" : "col-md-6")">
-                                <label class="form-label" for="@f.Name">@f.Label<span class="text-danger">@star</span></label>
+                            var auto = hasAuto && autoFields.TryGetValue(f.Name, out var key) ? key : null;
+                            <div class="@(f.Kind == FieldKind.TextArea ? "col-12" : "col-md-6 col-xl-4")">
+                                <label class="form-label" for="@f.Name">@f.Label<span class="text-danger">@star</span>@if (auto != null) { <span class="auto-tag" title="Loaded automatically from the employee record">auto</span> }</label>
                                 @switch (f.Kind)
                                 {
                                     case FieldKind.ForeignKey:
-                                        <select id="@f.Name" name="@f.Name" class="form-select@(invalid)" required="@f.Required">
+                                        <select id="@f.Name" name="@f.Name" class="form-select@(invalid)@(auto != null ? " auto-field" : "")" required="@f.Required" data-auto="@auto">
                                             <option value="">-- Select --</option>
                                             @foreach (var o in Model.Lookups[f.Name].OrderBy(o => o.Value))
                                             {
@@ -55,7 +59,7 @@
                                         break;
                                     case FieldKind.Choice:
                                         <select id="@f.Name" name="@f.Name" class="form-select@(invalid)">
-                                            @foreach (var c in f.Choices) { <option value="@c" selected="@(value == c)">@EntityMeta.Words(c)</option> }
+                                            @foreach (var c in f.Choices) { <option value="@c" selected="@(value == c)">@(c.Contains(' ') ? c : EntityMeta.Words(c))</option> }
                                         </select>
                                         break;
                                     case FieldKind.TextArea:
@@ -65,7 +69,7 @@
                                         <input id="@f.Name" name="@f.Name" type="number" step="1" min="@f.Min" max="@f.Max" value="@value" class="form-control@(invalid)" required="@(!f.Nullable)" />
                                         break;
                                     case FieldKind.Decimal:
-                                        <input id="@f.Name" name="@f.Name" type="number" step="0.01" min="@f.Min" max="@f.Max" value="@value" class="form-control@(invalid)" required="@(!f.Nullable)" />
+                                        <input id="@f.Name" name="@f.Name" type="number" step="0.01" min="@f.Min" max="@f.Max" value="@value" class="form-control@(invalid)@(auto != null ? " auto-field" : "")" required="@(!f.Nullable)" readonly="@(auto != null)" data-auto="@auto" />
                                         break;
                                     case FieldKind.Date:
                                         <input id="@f.Name" name="@f.Name" type="date" value="@value" class="form-control@(invalid)" required="@(!f.Nullable)" />
@@ -84,6 +88,10 @@
                             </div>
                         }
                     </div>
+                    @if (hasAuto)
+                    {
+                        <div class="small text-muted mt-2">Fields marked <span class="auto-tag">auto</span> are loaded from the selected employee's current record and cannot be typed.</div>
+                    }
                     <div class="mt-4">
                         <button type="submit" class="btn btn-primary">Save</button>
                         <a href="@(string.IsNullOrEmpty(Model.ReturnUrl) ? Url.Action("Index") : Model.ReturnUrl)" class="btn btn-outline-secondary">Cancel</a>
@@ -93,3 +101,34 @@
         </div>
     </div>
 </div>
+
+<script>
+    (function () {
+        // Auto-load the employee's current salary / designation / department / workstation.
+        const emp = document.getElementById('EmployeeId');
+        const autos = document.querySelectorAll('[data-auto]:not([data-auto=""])');
+        if (emp && autos.length) {
+            const load = async () => {
+                if (!emp.value) return;
+                const r = await fetch('@Url.Action("EmployeeInfo")?id=' + emp.value);
+                if (!r.ok) return;
+                const d = await r.json();
+                autos.forEach(el => {
+                    const v = d[el.dataset.auto];
+                    if (v === undefined) return;
+                    el.value = v === null ? '' : v;
+                    el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 900);
+                });
+            };
+            emp.addEventListener('change', load);
+            @if (Model.IsNew) { <text>load();</text> }
+        }
+        // Result type -> hint for the result box.
+        const rt = document.getElementById('ResultType'), res = document.getElementById('Result');
+        if (rt && res) {
+            const hints = { 'CGPA (out of 4)': 'e.g. 3.75', 'GPA (out of 5)': 'e.g. 4.50', 'Division': 'First / Second / Third', 'Class': 'First / Second / Third', 'Grade': 'e.g. A+', 'Percentage': 'e.g. 78' };
+            const set = () => res.placeholder = hints[rt.value] || '';
+            rt.addEventListener('change', set); set();
+        }
+    })();
+</script>

@@ -89,6 +89,7 @@ namespace HR.Web.UI.Controllers
                 {
                     await Facade.AddAsync(model);
                     TempData["Success"] = $"{EntityMeta.Words(typeof(TEntity).Name)} saved.";
+                    TempData["SavedId"] = Meta.KeyOf(model);   // the list highlights the new row at the top
                     return Back(returnUrl);
                 }
                 catch (BusinessException ex)
@@ -117,6 +118,7 @@ namespace HR.Web.UI.Controllers
                 {
                     if (!await Facade.UpdateAsync(model)) return NotFound();
                     TempData["Success"] = $"{EntityMeta.Words(typeof(TEntity).Name)} updated.";
+                    TempData["SavedId"] = id;
                     return Back(returnUrl);
                 }
                 catch (BusinessException ex)
@@ -147,6 +149,15 @@ namespace HR.Web.UI.Controllers
             {
                 if (!await Facade.DeleteAsync(id)) throw new BusinessException("Record not found.");
             }, $"{EntityMeta.Words(typeof(TEntity).Name)} deleted.");
+
+        // Current data of one employee, used by forms to auto-load old salary / designation / department / workstation.
+        [HttpGet]
+        public async Task<IActionResult> EmployeeInfo(int id)
+        {
+            var e = await HttpContext.RequestServices.GetRequiredService<IEmployeeFacade>().GetEmployeeByIdAsync(id);
+            if (e == null) return NotFound();
+            return Json(new { e.EmployeeId, e.Salary, e.DesignationId, e.DepartmentId, e.BranchId });
+        }
 
         // ---------- helpers ----------
 

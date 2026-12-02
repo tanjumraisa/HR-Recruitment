@@ -6,7 +6,7 @@
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <div><h4 class="mb-0">Applications</h4><a href="/Ai" class="small text-white">&#10024; Rank candidates with AI</a></div>
+    <div><h4 class="mb-0">Applications</h4><a href="/Ai" class="small">&#10024; Rank candidates with AI</a></div>
     @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager) || User.IsInRole(RoleNames.Recruiter))
     {
         <a asp-action="Create" class="btn btn-primary">+ Add</a>

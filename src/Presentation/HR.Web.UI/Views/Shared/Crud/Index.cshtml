@@ -9,6 +9,8 @@
     var canEdit = Context.Can(entity + ".Edit");
     var canDelete = Context.Can(entity + ".Delete");
     var columns = Model.Meta.Fields.Where(f => f.ShowInList).ToList();
+    var savedId = TempData["SavedId"] as int?;
+    var teamMembers = ViewData["TeamMembers"] as Dictionary<int, List<(string Name, string Role)>>;
     string PageUrl(int p)
     {
         var q = Context.Request.Query.Where(kv => kv.Key != "page").ToDictionary(kv => kv.Key, kv => kv.Value.ToString());
@@ -66,6 +68,7 @@
                 <tr>
                     <th>#</th>
                     @foreach (var c in columns) { <th>@c.Label</th> }
+                    @if (teamMembers != null) { <th>Members</th> }
                     <th class="no-print"></th>
                 </tr>
             </thead>
@@ -73,7 +76,7 @@
                 @foreach (var x in Model.Items)
                 {
                     var id = Model.Meta.KeyOf(x);
-                    <tr>
+                    <tr class="@(savedId == id ? "row-saved" : "")" id="row-@id">
                         <td class="text-muted">@id</td>
                         @foreach (var c in columns)
                         {
@@ -91,6 +94,17 @@
                                 <td>@text</td>
                             }
                         }
+                        @if (teamMembers != null)
+                        {
+                            var list = teamMembers.TryGetValue(id, out var ms) ? ms : new List<(string Name, string Role)>();
+                            <td>
+                                <div class="member-chips">
+                                    @foreach (var m in list) { <span class="member-chip @(m.Role == "Lead" ? "lead" : "")" title="@m.Role">@m.Name<small>@m.Role</small></span> }
+                                    @if (!list.Any()) { <span class="text-muted small">No members yet</span> }
+                                    <a class="btn btn-sm btn-outline-primary no-print" href="/TeamMembers/Create?TeamId=@id&returnUrl=@Uri.EscapeDataString("/Teams")">+ Add member</a>
+                                </div>
+                            </td>
+                        }
                         <td class="text-end text-nowrap no-print">
                             <a href="/records/@entity/@id" class="btn btn-sm btn-outline-primary">View</a>
                             @if (canEdit) { <a asp-action="Edit" asp-route-id="@id" class="btn btn-sm btn-outline-secondary">Edit</a> }
@@ -100,7 +114,7 @@
                 }
                 @if (!Model.Items.Any())
                 {
-                    <tr><td colspan="@(columns.Count + 2)" class="text-center text-muted py-4">No records found.</td></tr>
+                    <tr><td colspan="@(columns.Count + (teamMembers != null ? 3 : 2))" class="text-center text-muted py-4">No records found.</td></tr>
                 }
             </tbody>
         </table>
@@ -121,3 +135,8 @@
         </ul>
     }
 </div>
+
+@if (savedId != null)
+{
+    <script>document.getElementById('row-@savedId')?.scrollIntoView({ block: 'center', behavior: 'smooth' });</script>
+}

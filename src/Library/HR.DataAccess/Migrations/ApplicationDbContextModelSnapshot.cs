@@ -545,6 +545,10 @@ namespace HR.DataAccess.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("ResultType")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.HasKey("CandidateEducationId");
 
                     b.HasIndex("CandidateId");
@@ -1290,6 +1294,10 @@ namespace HR.DataAccess.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Result")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ResultType")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 

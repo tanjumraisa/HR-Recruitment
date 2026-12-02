@@ -26,6 +26,9 @@ namespace HR.Entities
         [Display(Name = "Passing year"), Range(1950, 2100)]
         public int PassingYear { get; set; }
 
+        [Display(Name = "Result type"), StringLength(20), Choices(EducationRules.ChoiceList)]
+        public string? ResultType { get; set; } = EducationRules.Cgpa;
+
         [Display(Name = "Result"), StringLength(20)]
         public string? Result { get; set; }
 

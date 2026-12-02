@@ -47,4 +47,50 @@ namespace HR.Framework
             return new PayBreakdown(basic, allowance, statutory, absentDays, absence, lateCount, lateDays, late);
         }
     }
+
+    // Result type of an education record and the matching check for the result value.
+    public static class EducationRules
+    {
+        public const string Cgpa = "CGPA (out of 4)";
+        public const string Gpa = "GPA (out of 5)";
+        public const string Division = "Division";
+        public const string Class = "Class";
+        public const string Grade = "Grade";
+        public const string Percentage = "Percentage";
+        public const string ChoiceList = "CGPA (out of 4)|GPA (out of 5)|Division|Class|Grade|Percentage";
+
+        private static readonly string[] Places = { "First", "Second", "Third" };
+        private static readonly string[] Grades = { "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "D", "F" };
+
+        // Returns the cleaned result (e.g. "3.75", "First", "A+", "78%") or throws BusinessException.
+        public static string? Normalize(string? resultType, string? result)
+        {
+            result = result?.Trim();
+            if (string.IsNullOrEmpty(result) || string.IsNullOrEmpty(resultType)) return result;
+            switch (resultType)
+            {
+                case Cgpa: return Number(result, 4, "CGPA must be a number between 0.00 and 4.00 (e.g. 3.75).");
+                case Gpa: return Number(result, 5, "GPA must be a number between 0.00 and 5.00 (e.g. 4.50).");
+                case Percentage: return Number(result.TrimEnd('%'), 100, "Percentage must be between 0 and 100 (e.g. 78).") + "%";
+                case Division:
+                case Class:
+                    var word = result.ToLowerInvariant() switch { "1st" or "1" => "First", "2nd" or "2" => "Second", "3rd" or "3" => "Third", _ => result };
+                    var place = Places.FirstOrDefault(p => p.Equals(word.Split(' ')[0], StringComparison.OrdinalIgnoreCase))
+                                ?? throw new BusinessException($"{resultType} must be First, Second or Third.");
+                    return place;
+                case Grade:
+                    return Grades.FirstOrDefault(g => g.Equals(result, StringComparison.OrdinalIgnoreCase))
+                           ?? throw new BusinessException("Grade must be one of: " + string.Join(", ", Grades) + ".");
+                default:
+                    throw new BusinessException("Unknown result type.");
+            }
+        }
+
+        private static string Number(string text, decimal max, string error)
+        {
+            if (!decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) || v < 0 || v > max)
+                throw new BusinessException(error);
+            return v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        }
+    }
 }
