@@ -23,14 +23,8 @@
             <tbody>
                 @foreach (var x in Model)
                 {
-                    var initials = string.Concat(x.User.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpper(w[0])));
                     <tr class="clickable" onclick="location.href='/Employees/Profile/@x.EmployeeId'">
-                        <td>
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="avatar">@initials</span>
-                                <div><a href="/Employees/Profile/@x.EmployeeId" class="fw-semibold text-decoration-none">@x.User.FullName</a><div class="small text-muted">@x.EmployeeCode</div></div>
-                            </div>
-                        </td>
+                        <td><a href="/Employees/Profile/@x.EmployeeId" class="fw-semibold text-decoration-none">@x.User.FullName</a><div class="small text-muted">@x.EmployeeCode</div></td>
                         <td>@x.Department.Name</td>
                         <td>@x.Designation.Title</td>
                         <td>@(x.Manager?.EmployeeCode ?? "—")</td>
