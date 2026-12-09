@@ -129,6 +129,16 @@
                 <div class="crumb">HRMS / @(string.IsNullOrEmpty(controller) ? "Home" : controller)</div>
                 <h1 class="page-title">@ViewData["Title"]</h1>
             </div>
+            @* Quick go-to search: type a page name (e.g. "job") and press Enter *@
+            <form class="top-search d-none d-md-flex" id="goForm" autocomplete="off" onsubmit="return goTo();">
+                <span class="ic">&#128269;</span>
+                <input id="goBox" list="goList" placeholder="Go to page… (e.g. Job openings)" />
+                <datalist id="goList"></datalist>
+            </form>
+            @if (!User.IsInRole(RoleNames.Employee))
+            {
+                <a href="/Careers" target="_blank" class="btn btn-sm btn-outline-primary d-none d-lg-inline-block text-nowrap" title="Public careers page (what job seekers see)">&#127760; Careers page</a>
+            }
             <div class="icon-btn">@await Component.InvokeAsync("NotificationBell")</div>
             <div class="dd">
                 <a href="#" onclick="return false;" class="user-chip">
@@ -155,6 +165,26 @@
 <script>
     // Sidebar menu search: hides links that do not match and opens the groups that do.
     (function () {
+        // Top-bar "Go to page": every sidebar link + public pages, chosen by name.
+        var pages = {};
+        document.querySelectorAll('#sideNav a[href]').forEach(function (a) {
+            var name = a.textContent.replace(/\s+/g, ' ').trim();
+            if (name && a.getAttribute('href').startsWith('/')) pages[name] = a.getAttribute('href');
+        });
+        pages['Careers page (public)'] = '/Careers';
+        pages['Public job board (GitHub)'] = 'https://tanjumraisa.github.io/HR-Recruitment/jobs/';
+        var list = document.getElementById('goList');
+        if (list) Object.keys(pages).sort().forEach(function (n) { var o = document.createElement('option'); o.value = n; list.appendChild(o); });
+        window.goTo = function () {
+            var q = document.getElementById('goBox').value.trim().toLowerCase();
+            if (!q) return false;
+            var hit = Object.keys(pages).find(function (n) { return n.toLowerCase() === q; })
+                   || Object.keys(pages).find(function (n) { return n.toLowerCase().indexOf(q) >= 0; });
+            if (hit) location.href = pages[hit];
+            return false;
+        };
+        document.getElementById('goBox')?.addEventListener('change', function () { goTo(); });
+
         var box = document.getElementById('menuSearch');
         if (!box) return;
         box.addEventListener('input', function () {

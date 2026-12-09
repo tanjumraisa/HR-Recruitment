@@ -535,3 +535,9 @@ tr.row-saved > td:first-child { box-shadow: inset 3px 0 0 #059669; }
 .btn-save:disabled { background: #a5b4fc; color: #fff; }
 .btn-cancel { background: transparent; color: #4b5563; border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 500; }
 .btn-cancel:hover { background: var(--soft); color: #111827; }
+
+/* Top-bar quick "go to page" search */
+.top-search { align-items: center; gap: 6px; background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; min-width: 260px; }
+.top-search .ic { color: #6b7280; font-size: .9rem; }
+.top-search input { border: 0; background: transparent; outline: none; width: 100%; font-size: .9rem; color: var(--ink); }
+.top-search:focus-within { border-color: var(--g1); background: #fff; box-shadow: 0 0 0 3px rgba(79, 70, 229, .12); }
