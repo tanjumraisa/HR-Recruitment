@@ -128,6 +128,8 @@ else
     @* ========================= HR / Admin dashboard ========================= *@
     @* ---- Welcome banner ---- *@
     <div class="welcome mb-3">
+        <div class="d-flex align-items-center gap-3">
+        <img src="~/img/raisa.jpg" asp-append-version="true" alt="Profile photo" class="welcome-photo" onerror="this.remove()" />
         <div>
             <h2>Good @(DateTime.Now.Hour < 12 ? "morning" : DateTime.Now.Hour < 17 ? "afternoon" : "evening"), @User.Identity?.Name!</h2>
             <p>Here's what's happening in your organization @(isToday ? "today" : "on " + Model.Date.ToString("dd MMM yyyy")).</p>
@@ -136,6 +138,7 @@ else
             {
                 <span class="date-chip chip-filter">@Icon("filter", 14) Filtered: @(Model.FilterLabel ?? "All departments") <a href="/Dashboard" title="Clear filter" aria-label="Clear filter">@Icon("x", 14)</a></span>
             }
+        </div>
         </div>
         <blockquote class="welcome-quote d-none d-md-block">“Great teams build great workplaces.”</blockquote>
     </div>
