@@ -9,6 +9,7 @@
     string Money(decimal v) => "৳ " + v.ToString("#,0", inv);
     string Ago(DateTime t) { var d = DateTime.Now - t; return d.TotalMinutes < 1 ? "just now" : d.TotalMinutes < 60 ? $"{(int)d.TotalMinutes} min ago" : d.TotalHours < 24 ? $"{(int)d.TotalHours} h ago" : t.ToString("dd MMM, HH:mm"); }
     var isToday = Model.Date == DateTime.Today;
+    var canPay = HR.Web.UI.Filters.PermissionExtensions.Can(Context, "Payroll.View");   // salary figures only for users with payroll permission
     string Verb(string a) => a switch { "Added" => "created", "Modified" => "updated", "Deleted" => "deleted", _ => a.ToLower() };
 }
 
@@ -156,7 +157,7 @@ else
         <div class="d-flex flex-wrap gap-2 align-items-center">
             <a href="/Dashboard?preview=employee" class="btn btn-sm btn-outline-secondary">@Icon("user") Employee view</a>
             <a href="/Dashboard/ExportAttendance?date=@Model.Date.ToString("yyyy-MM-dd")&dept=@Model.DepartmentId" class="btn btn-sm btn-outline-secondary">@Icon("download") Attendance CSV</a>
-            <a href="/Payroll/ExportCsv?month=@Model.Date.Month&year=@Model.Date.Year" class="btn btn-sm btn-outline-secondary">@Icon("download") Payroll CSV</a>
+            @if (canPay) {<a href="/Dashboard/ExportPayroll?month=@Model.Date.Month&year=@Model.Date.Year&dept=@Model.DepartmentId" class="btn btn-sm btn-outline-secondary">@Icon("download") Payroll CSV</a>}
             <div class="dropdown">
                 <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" type="button">@Icon("sliders") Tools</button>
                 <div class="dropdown-menu dropdown-menu-end p-3 tools-menu">
@@ -191,15 +192,15 @@ else
     </div>
 
     @* ---- Row 1: four KPI cards ---- *@
-    <div class="row g-3">
-        <div class="col-6 col-xl-3"><a href="/Employees" class="kpi2 p1"><span class="ki">@Icon("users", 22)</span><span><span class="kt">Total Employees</span><span class="kv">@Model.TotalEmployees</span><span class="ks">@(Model.FilterLabel ?? s.Departments + " departments")</span></span></a></div>
-        <div class="col-6 col-xl-3"><a href="/Attendance" class="kpi2 p2"><span class="ki">@Icon("calendar-check", 22)</span><span><span class="kt">Attendance Rate</span><span class="kv">@N(Model.AttendancePercent)%</span><span class="ks">@Model.CheckedIn checked in · @Model.LateToday late</span></span></a></div>
-        <div class="col-6 col-xl-3"><a href="/Leaves" class="kpi2 p3"><span class="ki">@Icon("hourglass", 22)</span><span><span class="kt">Pending Leave Requests</span><span class="kv" id="kpiPending">@Model.PendingLeaves</span><span class="ks">Waiting for HR decision</span></span></a></div>
-        <div class="col-6 col-xl-3"><a href="/Payroll" class="kpi2 p4"><span class="ki">@Icon("wallet", 22)</span><span><span class="kt">Monthly Payroll Estimate</span><span class="kv">@Money(Model.PayrollEstimate)</span><span class="ks">Basic + 10% allowance − 5% deduction</span></span></a></div>
+    <div class="row g-4">
+        <div class="col-6 col-xl"><a href="/Employees" class="kpi2 p1"><span class="ki">@Icon("users", 22)</span><span><span class="kt">Total Employees</span><span class="kv">@Model.TotalEmployees</span><span class="ks">@(Model.FilterLabel ?? s.Departments + " departments")</span></span></a></div>
+        <div class="col-6 col-xl"><a href="/Attendance" class="kpi2 p2"><span class="ki">@Icon("calendar-check", 22)</span><span><span class="kt">Attendance Rate</span><span class="kv">@N(Model.AttendancePercent)%</span><span class="ks">@Model.CheckedIn checked in · @Model.LateToday late</span></span></a></div>
+        <div class="col-6 col-xl"><a href="/Leaves" class="kpi2 p3"><span class="ki">@Icon("hourglass", 22)</span><span><span class="kt">Pending Leave Requests</span><span class="kv" id="kpiPending">@Model.PendingLeaves</span><span class="ks">Waiting for HR decision</span></span></a></div>
+        @if (canPay) {<div class="col-6 col-xl"><a href="/Payroll" class="kpi2 p4"><span class="ki">@Icon("wallet", 22)</span><span><span class="kt">Monthly Payroll Estimate</span><span class="kv">@Money(Model.PayrollEstimate)</span><span class="ks">Basic + 10% allowance − 5% deduction</span></span></a></div>}
     </div>
 
     @* ---- Row 2: headcount donut · trend · pending approvals ---- *@
-    <div class="row g-3 mt-1">
+    <div class="row g-4 dash-row">
         <div class="col-lg-6 col-xl-4">
             <div class="dcard h-100">
                 <div class="card-head"><h6>@Icon("pie-chart") Department-wise Headcount</h6><a href="/Employees" class="small">View details @Icon("arrow-right")</a></div>
@@ -246,13 +247,13 @@ else
         </div>
     </div>
 
-    @* ---- Row 3: employees · payroll · insights · copilot ---- *@
-    <div class="row g-3 mt-1">
-        <div class="col-xl-5">
+    @* ---- Row 3: employees · payroll ---- *@
+    <div class="row g-4 dash-row">
+        <div class="@(canPay ? "col-xl-7" : "col-12")">
             <div class="dcard h-100">
                 <div class="card-head"><h6>@Icon("users") Employee Management</h6><a href="/Employees" class="small">View all employees @Icon("arrow-right")</a></div>
                 <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0 mini-table">
+                    <table class="table align-middle mb-0 mini-table">
                         <thead><tr><th>ID</th><th>Name</th><th>Department</th><th>Designation</th><th>Status</th><th></th></tr></thead>
                         <tbody>
                             @foreach (var e in Model.RecentEmployees)
@@ -269,55 +270,77 @@ else
                 </div>
             </div>
         </div>
-        <div class="col-md-6 col-xl-3">
+        @if (canPay)
+        {
+            var hasRun = Model.ProcessedCount > 0;
+            var coverage = Model.TotalEmployees == 0 ? 0 : Math.Min(100, Model.ProcessedCount * 100 / Model.TotalEmployees);
+            var paidPct = hasRun ? Model.ProcessedPaid * 100 / Model.ProcessedCount : 0;
+            var (stLabel, stCls) = !hasRun ? ("Not processed", "warn")
+                : Model.ProcessedPaid == Model.ProcessedCount ? ("Paid", "ok")
+                : Model.ProcessedPaid > 0 ? ("Partly paid", "info") : ("Generated · awaiting payment", "info");
+            <div class="col-xl-5">
+                <div class="dcard h-100 pay-card">
+                    <div class="card-head"><h6>@Icon("wallet") Payroll · @Model.Date.ToString("MMMM yyyy")</h6><span class="tag @stCls">@stLabel</span></div>
+
+                    <table class="pay-table">
+                        <thead><tr><th></th><th>Estimate</th><th>Processed</th></tr></thead>
+                        <tbody>
+                            <tr><td>Basic salary</td><td>@Money(Model.PayrollBasic)</td><td>@(hasRun ? Money(Model.ProcessedBasic) : "—")</td></tr>
+                            <tr><td>Allowances</td><td class="plus">+ @Money(Model.PayrollAllowance)</td><td class="plus">@(hasRun ? "+ " + Money(Model.ProcessedAllowance) : "—")</td></tr>
+                            <tr><td>Deductions</td><td class="minus">− @Money(Model.PayrollDeduction)</td><td class="minus">@(hasRun ? "− " + Money(Model.ProcessedDeduction) : "—")</td></tr>
+                            <tr class="net"><td>Net salary</td><td>@Money(Model.PayrollEstimate)</td><td>@(hasRun ? Money(Model.ProcessedNet) : "—")</td></tr>
+                        </tbody>
+                    </table>
+                    <p class="pay-note">Estimate = current basic salaries + 10% allowance − 5% statutory deduction. Processed = payslips saved in Payroll (also include absence and late deductions).</p>
+
+                    <div class="pay-status">
+                        <div class="ps-row"><span>Payslips generated</span><b>@Model.ProcessedCount / @Model.TotalEmployees</b></div>
+                        <div class="ps-bar"><i style="width:@coverage%"></i></div>
+                        <div class="ps-row"><span>Marked as paid</span><b>@Model.ProcessedPaid / @Model.ProcessedCount</b></div>
+                        <div class="ps-bar paid"><i style="width:@paidPct%"></i></div>
+                        <div class="ps-meta">@(hasRun ? "Last generated " + Model.ProcessedLastGenerated!.Value.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt") : "Generate payslips on the Payroll page when the month is closed.") · Avg. basic @Money(Model.AverageSalary)</div>
+                    </div>
+
+                    <div class="d-flex gap-2 mt-3">
+                        <a href="/Payroll" class="btn btn-save flex-fill">@Icon("file-text") @(hasRun ? "Open payroll" : "Go to payroll")</a>
+                        <a href="/Dashboard/ExportPayroll?month=@Model.Date.Month&year=@Model.Date.Year&dept=@Model.DepartmentId" class="btn btn-cancel">@Icon("download") CSV</a>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    @* ---- Row 4: insights · copilot ---- *@
+    <div class="row g-4 dash-row">
+        <div class="col-lg-8">
             <div class="dcard h-100">
-                <div class="card-head"><h6>@Icon("wallet") Payroll Overview</h6><a href="/Payroll" class="small">View payroll @Icon("arrow-right")</a></div>
-                <div class="pay-hero"><span class="tag">Estimate</span><b>@Money(Model.PayrollEstimate)</b><small>Net payroll for @Model.Date.ToString("MMMM yyyy") · @Model.TotalEmployees employees · avg. @Money(Model.AverageSalary)</small></div>
-                <dl class="pay-lines">
-                    <div><dt>Basic salary</dt><dd>@Money(Model.PayrollBasic)</dd></div>
-                    <div><dt>Allowances (10%)</dt><dd class="plus">+ @Money(Model.PayrollAllowance)</dd></div>
-                    <div><dt>Deductions (5%)</dt><dd class="minus">− @Money(Model.PayrollDeduction)</dd></div>
-                    <div class="net"><dt>Net salary</dt><dd>@Money(Model.PayrollEstimate)</dd></div>
-                </dl>
-                <div class="pay-processed">
-                    @if (Model.ProcessedCount > 0)
+                <div class="card-head"><h6>@Icon("lightbulb") Smart Insights</h6><span class="small text-muted">From attendance, leave and payroll data</span></div>
+                <div class="insight-grid">
+                    @foreach (var i in Model.Insights.Take(4))
                     {
-                        <span class="tag ok">Processed</span><span><b>@Money(Model.ProcessedNet)</b> net · @Model.ProcessedCount payslip(s) · @Model.ProcessedPaid paid</span>
-                    }
-                    else
-                    {
-                        <span class="tag">Not processed</span><span>No payslips generated for @Model.Date.ToString("MMM yyyy") yet.</span>
+                        <div class="insight-row tone-@i.Tone"><span class="ii">@Icon(i.Icon)</span><span>@i.Text</span></div>
                     }
                 </div>
-                <a href="/Payroll" class="btn btn-save w-100 mt-3">@Icon("file-text") Generate payroll report</a>
+                @if (!Model.Insights.Any()) { <div class="empty-state">No insights yet.</div> }
             </div>
         </div>
-        <div class="col-md-6 col-xl-2">
-            <div class="dcard h-100">
-                <div class="card-head"><h6>@Icon("lightbulb") Smart Insights</h6></div>
-                @foreach (var i in Model.Insights.Take(4))
-                {
-                    <div class="insight-row tone-@i.Tone"><span class="ii">@Icon(i.Icon)</span><span>@i.Text</span></div>
-                }
-                @if (!Model.Insights.Any()) { <div class="text-muted small">No insights yet.</div> }
-            </div>
-        </div>
-        <div class="col-md-6 col-xl-2">
+        <div class="col-lg-4">
             <div class="copilot-card h-100">
-                <div class="d-flex justify-content-between align-items-center"><b>@Icon("sparkles") HR Copilot</b></div>
+                <b>@Icon("sparkles") HR Copilot</b>
                 <div class="cc-box">
-                    Quick insights:<br />
-                    • Attendance: @N(Model.AttendancePercent)%<br />
-                    • Pending leaves: @Model.PendingLeaves<br />
-                    • Payroll: @Money(Model.PayrollEstimate)
+                    Answers from your live HR data, limited to what your role may see.<br />
+                    • Attendance today: @N(Model.AttendancePercent)%<br />
+                    • Pending leaves: @Model.PendingLeaves
+                    @if (canPay) {<br />@:• Payroll estimate: @Money(Model.PayrollEstimate)
+                    }
                 </div>
                 <button type="button" class="cc-ask" onclick="toggleCopilot()" aria-controls="copilot">Ask something… @Icon("send", 14)</button>
             </div>
         </div>
     </div>
 
-    @* ---- Row 4: alerts & activity · recruitment pipeline ---- *@
-    <div class="row g-3 mt-1">
+    @* ---- Row 5: alerts & activity · recruitment pipeline ---- *@
+    <div class="row g-4 dash-row">
         <div class="col-lg-6">
             <div class="dcard h-100">
                 <ul class="nav nav-pills nav-sm mb-2" role="tablist">

@@ -704,3 +704,28 @@ main.content { padding-bottom: 88px; }
 
 .welcome-photo { width: 110px; height: 110px; border-radius: 50%; object-fit: cover; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(49,46,129,.15); flex: none; }
 @media (max-width: 575.98px) { .welcome-photo { width: 72px; height: 72px; } }
+
+/* ===== Dashboard v2.2: spacing + payroll detail ===== */
+.dash-row { margin-top: .25rem; }
+.dcard { padding: 22px; }
+.card-head { margin-bottom: 14px; }
+.mini-table td, .mini-table th { padding: .6rem .5rem; }
+.tag { display: inline-block; font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; background: #eef0ff; color: #3730a3; white-space: nowrap; }
+.tag.ok { background: #dcfce7; color: #166534; } .tag.warn { background: #fef3c7; color: #92400e; } .tag.info { background: #e0f2fe; color: #075985; }
+.pay-table { width: 100%; font-size: .86rem; border-collapse: collapse; }
+.pay-table th { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; font-weight: 600; text-align: right; padding: 0 0 6px; }
+.pay-table td { padding: 7px 0; border-bottom: 1px dashed #eceef3; text-align: right; white-space: nowrap; font-weight: 600; }
+.pay-table td:first-child { text-align: left; font-weight: 400; color: #4b5563; }
+.pay-table .plus { color: #047857; } .pay-table .minus { color: #b91c1c; }
+.pay-table .net td { border-bottom: 0; font-weight: 800; color: #111827; font-size: .95rem; }
+.pay-note { font-size: .72rem; color: #6b7280; margin: 8px 0 0; line-height: 1.4; }
+.pay-status { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #f9fafb; border: 1px solid #f0f1f5; }
+.ps-row { display: flex; justify-content: space-between; font-size: .8rem; color: #4b5563; }
+.ps-row b { color: #111827; }
+.ps-bar { height: 6px; border-radius: 99px; background: #e5e7eb; margin: 5px 0 10px; overflow: hidden; }
+.ps-bar i { display: block; height: 100%; background: #4f46e5; border-radius: 99px; }
+.ps-bar.paid i { background: #10b981; }
+.ps-meta { font-size: .72rem; color: #6b7280; }
+.insight-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.insight-grid .insight-row { margin: 0; padding: 12px 14px; font-size: .84rem; }
+@media (max-width: 767.98px) { .insight-grid { grid-template-columns: 1fr; } .dcard { padding: 16px; } }

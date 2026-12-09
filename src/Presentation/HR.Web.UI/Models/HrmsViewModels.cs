@@ -65,6 +65,7 @@ namespace HR.Web.UI.Models
         public decimal ProcessedAllowance { get; set; }
         public decimal ProcessedDeduction { get; set; }
         public decimal ProcessedNet { get; set; }
+        public DateTime? ProcessedLastGenerated { get; set; }
         public List<(string Label, int Value)> Headcount { get; set; } = new();
         public List<(string Label, decimal Value)> PayrollByDepartment { get; set; } = new();
         public List<(string Label, int Value)> AttendanceTrend { get; set; } = new();

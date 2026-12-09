@@ -2,6 +2,7 @@ using HR.DataAccess.Reporting;
 using HR.Entities;
 using HR.Facade.Interface;
 using HR.Framework;
+using HR.Web.UI.Filters;
 using HR.Web.UI.Helpers;
 using HR.Web.UI.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -99,6 +100,7 @@ namespace HR.Web.UI.Controllers
             vm.ProcessedAllowance = processed.Sum(p => p.Allowance);
             vm.ProcessedDeduction = processed.Sum(p => p.Deduction);
             vm.ProcessedNet = processed.Sum(p => p.NetSalary);
+            vm.ProcessedLastGenerated = processed.Count == 0 ? null : processed.Max(p => p.GeneratedAt);
 
             // ---- Department headcount + payroll cost by department ----
             var deptNames = await _records.GetLookupAsync(typeof(Department));
@@ -209,7 +211,14 @@ namespace HR.Web.UI.Controllers
         [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.Staff)]
         public async Task<IActionResult> Ask([FromBody] CopilotRequest req)
         {
-            try { return Json(new { ok = true, answer = await _copilot.AskAsync(req.Question, req.History ?? new()) }); }
+            // The Copilot only receives the parts of the database this user is allowed to open.
+            var access = new CopilotAccess(
+                Employees: HttpContext.Can("Employee.View"),
+                Salaries: HttpContext.Can("Payroll.View"),
+                Attendance: HttpContext.Can("Attendance.View"),
+                Leave: HttpContext.Can("LeaveRequest.View"),
+                Recruitment: HttpContext.Can("JobApplication.View"));
+            try { return Json(new { ok = true, answer = await _copilot.AskAsync(req.Question, req.History ?? new(), access) }); }
             catch (BusinessException ex) { return Json(new { ok = false, answer = ex.Message }); }
             catch (Exception) { return Json(new { ok = false, answer = "Sorry, the assistant could not answer right now. Please try again." }); }
         }
@@ -241,6 +250,26 @@ namespace HR.Web.UI.Controllers
             }
             var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
             return File(bytes, "text/csv", $"attendance-{day:yyyy-MM-dd}.csv");
+        }
+
+        // Payroll sheet for a month as CSV: the generated payslips (Payroll table). Nothing is calculated here.
+        [Authorize(Roles = RoleNames.HrAdmin)]
+        public async Task<IActionResult> ExportPayroll(int month, int year, int? dept)
+        {
+            var employees = (await _employees.GetEmployeesAsync()).ToDictionary(e => e.EmployeeId);
+            var deptNames = await _records.GetLookupAsync(typeof(Department));
+            var rows = (await _payroll.GetPayrollsAsync())
+                .Where(p => p.Month == month && p.Year == year && employees.ContainsKey(p.EmployeeId) && (!dept.HasValue || employees[p.EmployeeId].DepartmentId == dept))
+                .OrderBy(p => employees[p.EmployeeId].EmployeeCode).ToList();
+            var sb = new System.Text.StringBuilder("Month,Employee code,Employee,Department,Basic,Allowance,Deduction,Net,Status\r\n");
+            foreach (var p in rows)
+            {
+                var e = employees[p.EmployeeId];
+                sb.Append(System.FormattableString.Invariant($"{year}-{month:00},{e.EmployeeCode},\"{e.User?.FullName}\",\"{(deptNames.TryGetValue(e.DepartmentId, out var d) ? d : "")}\",{p.BasicSalary:0.00},{p.Allowance:0.00},{p.Deduction:0.00},{p.NetSalary:0.00},{p.Status}\r\n"));
+            }
+            if (rows.Count == 0) sb.Append($"No payslips generated for {year}-{month:00}.\r\n");
+            var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+            return File(bytes, "text/csv", $"payroll-{year}-{month:00}.csv");
         }
 
         // HR/Admin: adds today's demo activity (attendance, leave requests, applications, insight patterns). Safe to run daily.
