@@ -13,6 +13,9 @@
 }
 
 @functions {
+    // Lucide icons, see Helpers/Lucide.cs
+    static Microsoft.AspNetCore.Html.IHtmlContent Icon(string name, int size = 16) => HR.Web.UI.Helpers.Lucide.Icon(name, size);
+
     // Vertical bar chart drawn as SVG (no JavaScript library needed).
     static Microsoft.AspNetCore.Html.IHtmlContent Bars(List<(string Label, int Value)> data, string color, string? highlight = null)
     {
@@ -36,38 +39,64 @@
         return new Microsoft.AspNetCore.Html.HtmlString(sb.Append("</svg>").ToString());
     }
 
+    static readonly string[] DonutColors = { "#4f46e5", "#818cf8", "#a5b4fc", "#c7d2fe", "#6366f1", "#e0e7ff", "#3730a3" };
+
+    // Donut chart with the total in the middle.
+    static Microsoft.AspNetCore.Html.IHtmlContent Donut(List<(string Label, int Value)> data)
+    {
+        var total = data.Sum(d => d.Value);
+        var sum = Math.Max(1, total);
+        const double r = 70, c = 2 * Math.PI * r;
+        var sb = new System.Text.StringBuilder("<svg viewBox=\"0 0 200 200\" class=\"donut\"><circle cx=\"100\" cy=\"100\" r=\"70\" fill=\"none\" stroke=\"#eef0ff\" stroke-width=\"34\"/>");
+        double offset = 0;
+        for (var i = 0; i < data.Count; i++)
+        {
+            var len = c * data[i].Value / sum;
+            sb.Append(System.FormattableString.Invariant($"<circle cx=\"100\" cy=\"100\" r=\"70\" fill=\"none\" stroke=\"{DonutColors[i % DonutColors.Length]}\" stroke-width=\"34\" stroke-linecap=\"butt\" class=\"seg\" stroke-dasharray=\"{len:0.##} {c - len:0.##}\" stroke-dashoffset=\"{-offset:0.##}\" transform=\"rotate(-90 100 100)\"><title>{System.Net.WebUtility.HtmlEncode(data[i].Label)}: {data[i].Value} employee(s), {data[i].Value * 100.0 / sum:0.0}%</title></circle>"));
+            offset += len;
+        }
+        sb.Append($"<text x=\"100\" y=\"98\" text-anchor=\"middle\" font-size=\"34\" font-weight=\"800\" fill=\"#1e1b4b\">{total}</text><text x=\"100\" y=\"122\" text-anchor=\"middle\" font-size=\"13\" fill=\"#6b7280\">Employees</text></svg>");
+        return new Microsoft.AspNetCore.Html.HtmlString(sb.ToString());
+    }
+
     // Combo chart: leave days as bars (left scale) + attendance % as a line (right scale, 0-100).
+    // Months with no attendance rows are shown as gaps (never as 0% or invented values).
     static Microsoft.AspNetCore.Html.IHtmlContent Trend(List<(string Label, int Value)> att, List<(string Label, int Value)> leave)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
+        if (att.All(a => a.Value < 0) && leave.All(l => l.Value == 0))
+            return new Microsoft.AspNetCore.Html.HtmlString("<div class=\"empty-state chart-empty\"><b>No attendance history yet</b><span>Attendance and approved leave will appear here once records exist for the last 6 months.</span></div>");
         var max = Math.Max(5, leave.Select(d => d.Value).DefaultIfEmpty(0).Max());
         var top = (int)Math.Ceiling(max / 5.0) * 5;
-        var sb = new System.Text.StringBuilder("<svg viewBox=\"0 0 380 210\" class=\"w-100\">");
+        var sb = new System.Text.StringBuilder("<svg viewBox=\"0 0 380 210\" class=\"w-100 trend\" role=\"img\" aria-label=\"Attendance and leave trend for the last 6 months\">");
         for (var i = 0; i <= 5; i++)
         {
             var y = 170 - i * 30;
-            sb.Append($"<line x1=\"40\" x2=\"345\" y1=\"{y}\" y2=\"{y}\" stroke=\"#e5e5e5\"/><text x=\"32\" y=\"{y + 4}\" font-size=\"11\" text-anchor=\"end\" fill=\"#555\">{i * top / 5}</text><text x=\"352\" y=\"{y + 4}\" font-size=\"11\" fill=\"#10b981\">{i * 20}%</text>");
+            sb.Append($"<line x1=\"40\" x2=\"345\" y1=\"{y}\" y2=\"{y}\" stroke=\"#eef0f4\"/><text x=\"32\" y=\"{y + 4}\" font-size=\"10\" text-anchor=\"end\" fill=\"#6b7280\">{i * top / 5}</text><text x=\"352\" y=\"{y + 4}\" font-size=\"10\" fill=\"#6b7280\">{i * 20}%</text>");
         }
-        var n = Math.Max(1, att.Count);
-        var w = 305.0 / n;
-        var pts = new List<string>();
+        var w = 305.0 / Math.Max(1, att.Count);
+        var segments = new List<List<(double X, double Y, int I)>> { new() };
         for (var i = 0; i < att.Count; i++)
         {
             var cx = 40 + i * w + w / 2;
             var lv = i < leave.Count ? leave[i].Value : 0;
             var h = lv * 150.0 / top;
-            sb.Append(string.Format(inv, "<rect x=\"{0:0.#}\" y=\"{1:0.#}\" width=\"{2:0.#}\" height=\"{3:0.#}\" rx=\"4\" fill=\"#c4b5fd\"><title>{4}: {5} leave days</title></rect>", cx - w * 0.3, 170 - h, w * 0.6, h, att[i].Label, lv));
-            if (att[i].Value >= 0) pts.Add(string.Format(inv, "{0:0.#},{1:0.#},{2}", cx, 170 - att[i].Value * 1.5, i));
-            else sb.Append(string.Format(inv, "<text x=\"{0:0.#}\" y=\"160\" font-size=\"10\" text-anchor=\"middle\" fill=\"#6b7280\">no data</text>", cx));
-            sb.Append(string.Format(inv, "<text x=\"{0:0.#}\" y=\"190\" font-size=\"11\" text-anchor=\"middle\" fill=\"#555\">{1}</text>", cx, att[i].Label));
+            if (lv > 0) sb.Append(string.Format(inv, "<rect x=\"{0:0.#}\" y=\"{1:0.#}\" width=\"{2:0.#}\" height=\"{3:0.#}\" rx=\"3\" fill=\"#c7d2fe\"><title>{4}: {5} approved leave day(s)</title></rect>", cx - w * 0.28, 170 - h, w * 0.56, h, att[i].Label, lv));
+            if (att[i].Value >= 0) segments[^1].Add((cx, 170 - att[i].Value * 1.5, i));
+            else
+            {
+                if (segments[^1].Count > 0) segments.Add(new());
+                sb.Append(string.Format(inv, "<g class=\"nodata\"><title>{1}: no attendance recorded</title><line x1=\"{0:0.#}\" x2=\"{0:0.#}\" y1=\"20\" y2=\"170\" stroke=\"#e5e7eb\" stroke-dasharray=\"3 4\"/><circle cx=\"{0:0.#}\" cy=\"170\" r=\"3.5\" fill=\"#fff\" stroke=\"#9ca3af\"/></g>", cx, att[i].Label));
+            }
+            sb.Append(string.Format(inv, "<text x=\"{0:0.#}\" y=\"190\" font-size=\"11\" text-anchor=\"middle\" fill=\"#4b5563\">{1}</text>", cx, att[i].Label));
         }
-        sb.Append($"<polyline fill=\"none\" stroke=\"#10b981\" stroke-width=\"2.5\" points=\"{string.Join(" ", pts.Select(p => string.Join(",", p.Split(',').Take(2))))}\"/>");
-        foreach (var pt in pts)
+        foreach (var seg in segments.Where(s => s.Count > 1))
+            sb.Append($"<polyline fill=\"none\" stroke=\"#4f46e5\" stroke-width=\"2\" points=\"{string.Join(" ", seg.Select(p => string.Format(inv, "{0:0.#},{1:0.#}", p.X, p.Y)))}\"/>");
+        foreach (var p in segments.SelectMany(s => s))
         {
-            var p = pt.Split(',');
-            var a = att[int.Parse(p[2])];
-            sb.Append($"<circle cx=\"{p[0]}\" cy=\"{p[1]}\" r=\"4\" fill=\"#fff\" stroke=\"#10b981\" stroke-width=\"2\"><title>{a.Label}: {a.Value}% attendance</title></circle>");
-            sb.Append($"<text x=\"{p[0]}\" y=\"{double.Parse(p[1], inv) - 9:0}\" font-size=\"10\" text-anchor=\"middle\" fill=\"#047857\" font-weight=\"700\">{a.Value}%</text>");
+            var a = att[p.I];
+            sb.Append(string.Format(inv, "<circle cx=\"{0:0.#}\" cy=\"{1:0.#}\" r=\"3.5\" fill=\"#fff\" stroke=\"#4f46e5\" stroke-width=\"2\"><title>{2}: {3}% attendance</title></circle>", p.X, p.Y, a.Label, a.Value));
+            sb.Append(string.Format(inv, "<text x=\"{0:0.#}\" y=\"{1:0}\" font-size=\"10\" text-anchor=\"middle\" fill=\"#3730a3\" font-weight=\"600\">{2}%</text>", p.X, p.Y - 9, a.Value));
         }
         return new Microsoft.AspNetCore.Html.HtmlString(sb.Append("</svg>").ToString());
     }
@@ -79,146 +108,224 @@
 {
     @if (Model.PreviewAsEmployee)
     {
-        <div class="preview-bar mb-3">&#128065; Previewing the dashboard as an <b>Employee</b> — HR menus, salaries of others and approvals are hidden. <a href="/Dashboard" class="btn btn-sm btn-light ms-2">Back to HR view</a></div>
+        <div class="preview-bar mb-3">@Icon("eye") Previewing the dashboard as an <b>Employee</b> — HR menus, salaries of others and approvals are hidden. <a href="/Dashboard" class="btn btn-sm btn-light ms-2">Back to HR view</a></div>
     }
     <div class="hero mb-4">
-        <h2>Welcome, @User.Identity?.Name &#128075;</h2>
+        <h2>Welcome, @User.Identity?.Name </h2>
         <p>Your self-service workspace. Everything about your attendance, leave and salary in one place.</p>
         <span class="chip">@DateTime.Today.ToString("dddd, dd MMMM yyyy")</span>
     </div>
     <div class="row g-3">
-        <div class="col-6 col-md"><a asp-controller="Attendance" asp-action="Index" class="dcard quick"><span>&#128197;</span>My attendance</a></div>
-        <div class="col-6 col-md"><a asp-controller="Leaves" asp-action="Index" class="dcard quick"><span>&#127796;</span>My leaves</a></div>
-        <div class="col-6 col-md"><a asp-controller="Payroll" asp-action="Index" class="dcard quick"><span>&#128176;</span>My payslips</a></div>
-        <div class="col-6 col-md"><a asp-controller="Reviews" asp-action="Index" class="dcard quick"><span>&#11088;</span>My reviews</a></div>
-        <div class="col-6 col-md"><a href="/Notifications" class="dcard quick"><span>&#128276;</span>Notifications</a></div>
+        <div class="col-6 col-md"><a asp-controller="Attendance" asp-action="Index" class="dcard quick"><span>@Icon("calendar")</span>My attendance</a></div>
+        <div class="col-6 col-md"><a asp-controller="Leaves" asp-action="Index" class="dcard quick"><span>@Icon("sun")</span>My leaves</a></div>
+        <div class="col-6 col-md"><a asp-controller="Payroll" asp-action="Index" class="dcard quick"><span>@Icon("wallet")</span>My payslips</a></div>
+        <div class="col-6 col-md"><a asp-controller="Reviews" asp-action="Index" class="dcard quick"><span>@Icon("star")</span>My reviews</a></div>
+        <div class="col-6 col-md"><a href="/Notifications" class="dcard quick"><span>@Icon("bell")</span>Notifications</a></div>
     </div>
 }
 else
 {
     @* ========================= HR / Admin dashboard ========================= *@
-    <div class="hero mb-4">
-        <div class="row g-3 align-items-end">
-            <div class="col-lg-6">
-                <h2>Good @(DateTime.Now.Hour < 12 ? "morning" : DateTime.Now.Hour < 17 ? "afternoon" : "evening"), @User.Identity?.Name</h2>
-                <p>Workforce overview for <b>@Model.Date.ToString("dd MMMM yyyy")</b>@(Model.DepartmentId.HasValue && Model.Departments.ContainsKey(Model.DepartmentId.Value) ? " · " + Model.Departments[Model.DepartmentId.Value] : "")</p>
-                <span class="chip">&#128101; @Model.TotalEmployees employees</span>
-                <span class="chip">&#127919; @s.OpenJobs open jobs</span>
-                <span class="chip">&#9203; <span class="js-pending">@Model.PendingLeaves</span> pending leaves</span>
-                @if (Model.FilterLabel != null || !isToday)
-                {
-                    <span class="chip chip-filter">&#128269; Filtered: @(Model.FilterLabel ?? "All departments") · @Model.Date.ToString("dd MMM yyyy") <a href="/Dashboard" title="Clear filter">&#10005;</a></span>
-                }
-                <div class="mt-2 d-flex flex-wrap gap-2 no-print">
-                    <div class="btn-group btn-group-sm role-toggle" role="group">
-                        <a href="/Dashboard" class="btn btn-light active">&#128188; HR / Admin view</a>
-                        <a href="/Dashboard?preview=employee" class="btn btn-outline-light">&#128100; Employee view</a>
-                    </div>
-                    <a href="/Dashboard/ExportAttendance?date=@Model.Date.ToString("yyyy-MM-dd")&dept=@Model.DepartmentId" class="btn btn-sm btn-outline-light">&#11015; Attendance CSV</a>
-                    <a href="/Payroll/ExportCsv?month=@Model.Date.Month&year=@Model.Date.Year" class="btn btn-sm btn-outline-light">&#11015; Payroll CSV</a>
-                </div>
-            </div>
-            <div class="col-lg-6 hero-filters no-print">
-                <form method="get" class="row g-2 align-items-end">
-                    <div class="col-sm-5"><label>Date</label><input type="date" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" class="form-control" onchange="this.form.submit()" /></div>
-                    <div class="col-sm-5">
-                        <label>Department</label>
-                        <select name="dept" class="form-select" onchange="this.form.submit()">
-                            <option value="">All departments</option>
-                            @foreach (var o in Model.Departments.OrderBy(o => o.Value)) { <option value="@o.Key" selected="@(Model.DepartmentId == o.Key)">@o.Value</option> }
-                        </select>
-                    </div>
-                    <div class="col-sm-2"><a href="/Dashboard" class="btn btn-light w-100" title="Reset filters">&#8635;</a></div>
-                </form>
-                <div class="d-flex justify-content-end gap-2 mt-2">
-                    <form method="post" asp-action="LoadTodayDemo" onsubmit="return confirm('Add today\'s demo activity (attendance, leave requests, new applications)? Safe to run every day.');">
-                        <button class="btn btn-sm btn-light" title="Fills today's attendance, pending leaves, new applications and insight patterns">&#128197; Today's demo data</button>
+    @* ---- Welcome banner ---- *@
+    <div class="welcome mb-3">
+        <div>
+            <h2>Good @(DateTime.Now.Hour < 12 ? "morning" : DateTime.Now.Hour < 17 ? "afternoon" : "evening"), @User.Identity?.Name!</h2>
+            <p>Here's what's happening in your organization @(isToday ? "today" : "on " + Model.Date.ToString("dd MMM yyyy")).</p>
+            <span class="date-chip">@Icon("calendar") @Model.Date.ToString("dddd, d MMMM yyyy")</span>
+            @if (Model.FilterLabel != null || !isToday)
+            {
+                <span class="date-chip chip-filter">@Icon("filter", 14) Filtered: @(Model.FilterLabel ?? "All departments") <a href="/Dashboard" title="Clear filter" aria-label="Clear filter">@Icon("x", 14)</a></span>
+            }
+        </div>
+        <blockquote class="welcome-quote d-none d-md-block">“Great teams build great workplaces.”</blockquote>
+    </div>
+
+    @* ---- Toolbar: filters, exports, demo tools ---- *@
+    <div class="dash-toolbar mb-3 no-print">
+        <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+            <input type="date" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width:160px" onchange="this.form.submit()" />
+            <select name="dept" class="form-select form-select-sm" style="width:200px" onchange="this.form.submit()">
+                <option value="">All departments</option>
+                @foreach (var o in Model.Departments.OrderBy(o => o.Value)) { <option value="@o.Key" selected="@(Model.DepartmentId == o.Key)">@o.Value</option> }
+            </select>
+            <a href="/Dashboard" class="btn btn-sm btn-cancel" title="Reset filters">@Icon("rotate-ccw") Reset</a>
+        </form>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <a href="/Dashboard?preview=employee" class="btn btn-sm btn-outline-secondary">@Icon("user") Employee view</a>
+            <a href="/Dashboard/ExportAttendance?date=@Model.Date.ToString("yyyy-MM-dd")&dept=@Model.DepartmentId" class="btn btn-sm btn-outline-secondary">@Icon("download") Attendance CSV</a>
+            <a href="/Payroll/ExportCsv?month=@Model.Date.Month&year=@Model.Date.Year" class="btn btn-sm btn-outline-secondary">@Icon("download") Payroll CSV</a>
+            <div class="dropdown">
+                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" type="button">@Icon("sliders") Tools</button>
+                <div class="dropdown-menu dropdown-menu-end p-3 tools-menu">
+                    <form method="post" asp-action="LoadTodayDemo" onsubmit="return confirm('Add today\'s demo activity? Safe to run every day.');">
+                        <button class="dropdown-item">@Icon("calendar") Today's demo data</button>
                     </form>
                     @if (User.IsInRole(RoleNames.Admin))
                     {
-                        <form method="post" asp-action="LoadDemoData"
-                              onsubmit="return confirm('Load demo data (24 employees, attendance, leave, payroll, jobs)? This runs only once.');">
-                            <button class="btn btn-sm btn-warning">&#9889; Load demo data</button>
+                        <form method="post" asp-action="LoadDemoData" onsubmit="return confirm('Load demo data (runs only once)?');">
+                            <button class="dropdown-item">@Icon("zap") Load demo data</button>
+                        </form>
+                        <div class="dropdown-divider"></div>
+                        <form method="post" asp-action="ResetEmployeePasswords" class="mb-2" onsubmit="return confirm('Change the password of ALL employee accounts?');">
+                            <div class="small fw-semibold mb-1">@Icon("key") Reset employee passwords</div>
+                            <div class="d-flex gap-1">
+                                <input name="newPassword" type="text" class="form-control form-control-sm" placeholder="New password" autocomplete="off" />
+                                <button class="btn btn-sm btn-outline-primary">Apply</button>
+                            </div>
+                            <button name="useEmail" value="true" class="btn btn-link btn-sm p-0 mt-1">or set password = e-mail</button>
+                        </form>
+                        <form method="post" asp-action="ChangeEmailDomain" onsubmit="return confirm('Change the e-mail domain of ALL employee accounts?');">
+                            <div class="small fw-semibold mb-1">@Icon("mail") Employee e-mail domain</div>
+                            <div class="d-flex gap-1">
+                                <input name="domain" type="text" class="form-control form-control-sm" placeholder="company.com" required autocomplete="off" />
+                                <button class="btn btn-sm btn-outline-primary">Apply</button>
+                            </div>
                         </form>
                     }
                 </div>
-                @if (User.IsInRole(RoleNames.Admin))
-                {
-                    <details class="text-end mt-2 small reset-pw">
-                        <summary>&#128273; Reset all employee passwords</summary>
-                        <form method="post" asp-action="ResetEmployeePasswords" class="d-flex justify-content-end gap-2 mt-2"
-                              onsubmit="return confirm('Set this password for ALL employee accounts? Admin and HR accounts are not changed.');">
-                            <input name="newPassword" type="text" class="form-control form-control-sm" style="max-width:200px" placeholder="New password (min 8, letters + numbers)" autocomplete="off" />
-                            <button class="btn btn-sm btn-light">Apply</button>
-                            <button name="useEmail" value="true" class="btn btn-sm btn-outline-light" title="Each employee's password becomes his own e-mail">Password = e-mail</button>
-                        </form>
-                    </details>
-                    <details class="text-end mt-1 small reset-pw">
-                        <summary>&#9993;&#65039; Change employee e-mail domain</summary>
-                        <form method="post" asp-action="ChangeEmailDomain" class="d-flex justify-content-end gap-2 mt-2"
-                              onsubmit="return confirm('Change the e-mail domain of ALL employee accounts? Employees will log in with the new e-mail.');">
-                            <span class="text-white align-self-center">name@@</span>
-                            <input name="domain" type="text" class="form-control form-control-sm" style="max-width:170px" placeholder="company.com" required autocomplete="off" />
-                            <button class="btn btn-sm btn-light">Apply</button>
-                        </form>
-                    </details>
-                }
             </div>
         </div>
     </div>
 
-    @* ---- Row 1: four core KPIs ---- *@
-    <div class="row g-3 mb-1">
-        <div class="col-6 col-xl-3"><a href="/Employees" class="dcard kpi k1"><div class="ic">&#128101;</div><div class="t">Active employees</div><div class="v">@Model.TotalEmployees</div><div class="sub">@(Model.FilterLabel ?? s.Departments + " departments · " + s.Branches + " workstations")</div></a></div>
-        <div class="col-6 col-xl-3"><a href="/Attendance" class="dcard kpi k2"><div class="ic">&#9989;</div><div class="t">@(isToday ? "Today's attendance" : "Attendance " + Model.Date.ToString("dd MMM"))</div><div class="v">@N(Model.AttendancePercent)%</div><div class="sub">@Model.CheckedIn checked in · @Model.LateToday late</div></a></div>
-        <div class="col-6 col-xl-3"><a href="/Leaves" class="dcard kpi k3"><div class="ic">&#9203;</div><div class="t">Pending leave requests</div><div class="v" id="kpiPending">@Model.PendingLeaves</div><div class="sub">Waiting for HR decision</div></a></div>
-        <div class="col-6 col-xl-3"><a href="/Payroll" class="dcard kpi k4"><div class="ic">&#128176;</div><div class="t">Monthly payroll estimate</div><div class="v" style="font-size:1.7rem">@Money(Model.PayrollEstimate)</div><div class="sub">Basic @Money(Model.PayrollBasic) + 10% allow. − 5% ded.</div></a></div>
+    @* ---- Row 1: four KPI cards ---- *@
+    <div class="row g-3">
+        <div class="col-6 col-xl-3"><a href="/Employees" class="kpi2 p1"><span class="ki">@Icon("users", 22)</span><span><span class="kt">Total Employees</span><span class="kv">@Model.TotalEmployees</span><span class="ks">@(Model.FilterLabel ?? s.Departments + " departments")</span></span></a></div>
+        <div class="col-6 col-xl-3"><a href="/Attendance" class="kpi2 p2"><span class="ki">@Icon("calendar-check", 22)</span><span><span class="kt">Attendance Rate</span><span class="kv">@N(Model.AttendancePercent)%</span><span class="ks">@Model.CheckedIn checked in · @Model.LateToday late</span></span></a></div>
+        <div class="col-6 col-xl-3"><a href="/Leaves" class="kpi2 p3"><span class="ki">@Icon("hourglass", 22)</span><span><span class="kt">Pending Leave Requests</span><span class="kv" id="kpiPending">@Model.PendingLeaves</span><span class="ks">Waiting for HR decision</span></span></a></div>
+        <div class="col-6 col-xl-3"><a href="/Payroll" class="kpi2 p4"><span class="ki">@Icon("wallet", 22)</span><span><span class="kt">Monthly Payroll Estimate</span><span class="kv">@Money(Model.PayrollEstimate)</span><span class="ks">Basic + 10% allowance − 5% deduction</span></span></a></div>
     </div>
 
-    @* ---- Row 2: charts ---- *@
+    @* ---- Row 2: headcount donut · trend · pending approvals ---- *@
     <div class="row g-3 mt-1">
-        <div class="col-lg-6"><div class="dcard h-100"><h6>Department-wise headcount @if (Model.SelectedDepartmentName != null) { <small class="text-muted">· @Model.SelectedDepartmentName highlighted</small> }</h6>@Bars(Model.Headcount, "#8b5cf6", Model.SelectedDepartmentName)
-            @if (!Model.Headcount.Any()) { <div class="text-muted small">No employees yet.</div> }</div></div>
-        <div class="col-lg-6"><div class="dcard h-100">
-            <h6>Attendance &amp; leave trend <small class="text-muted">(last 6 months@(Model.FilterLabel != null ? " · " + Model.FilterLabel : ""))</small></h6>
-            @Trend(Model.AttendanceTrend, Model.LeaveTrend)
-            <div class="legend"><span><i style="background:#10b981"></i>Attendance %</span><span><i style="background:#c4b5fd"></i>Approved leave days</span></div>
-        </div></div>
-    </div>
-
-    @* ---- Row 3: action widgets ---- *@
-    <div class="row g-3 mt-1">
-        <div class="col-lg-6">
+        <div class="col-lg-6 col-xl-4">
             <div class="dcard h-100">
-                <div class="d-flex justify-content-between align-items-center"><h6 class="mb-0">&#9989; Pending approvals</h6><a href="/Leaves" class="small">View all</a></div>
-                <div id="approvalList" class="mt-2">
+                <div class="card-head"><h6>@Icon("pie-chart") Department-wise Headcount</h6><a href="/Employees" class="small">View details @Icon("arrow-right")</a></div>
+                <div class="donut-wrap">
+                    @Donut(Model.Headcount)
+                    <div class="donut-legend">
+                        @{ var hcTotal = Math.Max(1, Model.Headcount.Sum(h => h.Value)); }
+                        @if (!Model.Headcount.Any()) { <div class="empty-state">@Icon("inbox", 22)<span>No employees recorded yet.</span></div> }
+                        @for (var i = 0; i < Model.Headcount.Count; i++)
+                        {
+                            var h = Model.Headcount[i];
+                            <div class="@(Model.SelectedDepartmentName == h.Label ? "sel" : "")" title="@h.Label: @h.Value employee(s), @((h.Value * 100.0 / hcTotal).ToString("0.0", inv))%"><i style="background:@DonutColors[i % DonutColors.Length]"></i><span>@h.Label</span><small>@h.Value</small><b>@((h.Value * 100.0 / hcTotal).ToString("0.0", inv))%</b></div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6 col-xl-5">
+            <div class="dcard h-100">
+                <div class="card-head"><h6>@Icon("bar-chart-3") Attendance &amp; Leave Trend</h6><span class="small text-muted">Last 6 months@(Model.FilterLabel != null ? " · " + Model.FilterLabel : "")</span></div>
+                @Trend(Model.AttendanceTrend, Model.LeaveTrend)
+                <div class="legend"><span><i style="background:#4f46e5"></i>Attendance %</span><span><i style="background:#c7d2fe"></i>Approved leave days</span>@if (Model.AttendanceTrend.Any(t => t.Value < 0) && Model.AttendanceTrend.Any(t => t.Value >= 0)) { <span class="text-muted"><i class="nodata-key"></i>No records that month</span> }</div>
+            </div>
+        </div>
+        <div class="col-xl-3">
+            <div class="dcard h-100">
+                <div class="card-head"><h6>Pending Approvals</h6><a href="/Leaves" class="small">View all @Icon("arrow-right")</a></div>
+                <div id="approvalList">
                     @foreach (var l in Model.PendingApprovals)
                     {
                         <div class="appr-row" id="lv-@l.LeaveRequestId">
                             <div class="avatar">@((l.Employee?.User?.FullName ?? "?").Substring(0, 1))</div>
-                            <div class="flex-fill">
-                                <div class="fw-semibold">@(l.Employee?.User?.FullName ?? "Employee")</div>
-                                <small class="text-muted">@l.LeaveType?.Name · @l.FromDate.ToString("dd MMM")@(l.ToDate.Date != l.FromDate.Date ? " – " + l.ToDate.ToString("dd MMM") : "") · @l.TotalDays d</small>
+                            <div class="flex-fill min-w-0">
+                                <div class="fw-semibold text-truncate">@(l.Employee?.User?.FullName ?? "Employee")</div>
+                                <small class="text-muted">@l.LeaveType?.Name · @l.FromDate.ToString("dd MMM")@(l.ToDate.Date != l.FromDate.Date ? " – " + l.ToDate.ToString("dd MMM") : "")</small>
                             </div>
-                            <button class="btn btn-sm btn-success" onclick="decide(@l.LeaveRequestId,true)" title="Approve">&#10003;</button>
-                            <button class="btn btn-sm btn-outline-danger" onclick="decide(@l.LeaveRequestId,false)" title="Reject">&#10005;</button>
+                            <button class="round-btn ok" onclick="decide(@l.LeaveRequestId,true)" title="Approve" aria-label="Approve leave">@Icon("check")</button>
+                            <button class="round-btn no" onclick="decide(@l.LeaveRequestId,false)" title="Reject" aria-label="Reject leave">@Icon("x")</button>
                         </div>
                     }
-                    <div class="text-muted small py-3 text-center @(Model.PendingApprovals.Any() ? "d-none" : "")" id="noPending">&#127881; Nothing waiting — all caught up.</div>
+                    <div class="text-muted small py-3 text-center @(Model.PendingApprovals.Any() ? "d-none" : "")" id="noPending">@Icon("check-circle") Nothing waiting — all caught up.</div>
                 </div>
             </div>
         </div>
+    </div>
+
+    @* ---- Row 3: employees · payroll · insights · copilot ---- *@
+    <div class="row g-3 mt-1">
+        <div class="col-xl-5">
+            <div class="dcard h-100">
+                <div class="card-head"><h6>@Icon("users") Employee Management</h6><a href="/Employees" class="small">View all employees @Icon("arrow-right")</a></div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 mini-table">
+                        <thead><tr><th>ID</th><th>Name</th><th>Department</th><th>Designation</th><th>Status</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var e in Model.RecentEmployees)
+                            {
+                                <tr>
+                                    <td class="text-muted">@e.Code</td><td class="fw-semibold">@e.Name</td><td>@e.Department</td><td>@e.Designation</td>
+                                    <td><span class="pill-status @(e.Status == "Active" ? "on" : "off")">@e.Status</span></td>
+                                    <td class="text-end text-nowrap"><a href="/Employees/Profile/@e.Id" class="icon-link" title="Open profile" aria-label="Open profile">@Icon("eye")</a><a href="/Employees/Edit/@e.Id" class="icon-link" title="Edit" aria-label="Edit employee">@Icon("pencil")</a></td>
+                                </tr>
+                            }
+                            @if (!Model.RecentEmployees.Any()) { <tr><td colspan="6" class="text-center text-muted py-3">No employees yet.</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div class="dcard h-100">
+                <div class="card-head"><h6>@Icon("wallet") Payroll Overview</h6><a href="/Payroll" class="small">View payroll @Icon("arrow-right")</a></div>
+                <div class="pay-hero"><span class="tag">Estimate</span><b>@Money(Model.PayrollEstimate)</b><small>Net payroll for @Model.Date.ToString("MMMM yyyy") · @Model.TotalEmployees employees · avg. @Money(Model.AverageSalary)</small></div>
+                <dl class="pay-lines">
+                    <div><dt>Basic salary</dt><dd>@Money(Model.PayrollBasic)</dd></div>
+                    <div><dt>Allowances (10%)</dt><dd class="plus">+ @Money(Model.PayrollAllowance)</dd></div>
+                    <div><dt>Deductions (5%)</dt><dd class="minus">− @Money(Model.PayrollDeduction)</dd></div>
+                    <div class="net"><dt>Net salary</dt><dd>@Money(Model.PayrollEstimate)</dd></div>
+                </dl>
+                <div class="pay-processed">
+                    @if (Model.ProcessedCount > 0)
+                    {
+                        <span class="tag ok">Processed</span><span><b>@Money(Model.ProcessedNet)</b> net · @Model.ProcessedCount payslip(s) · @Model.ProcessedPaid paid</span>
+                    }
+                    else
+                    {
+                        <span class="tag">Not processed</span><span>No payslips generated for @Model.Date.ToString("MMM yyyy") yet.</span>
+                    }
+                </div>
+                <a href="/Payroll" class="btn btn-save w-100 mt-3">@Icon("file-text") Generate payroll report</a>
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-2">
+            <div class="dcard h-100">
+                <div class="card-head"><h6>@Icon("lightbulb") Smart Insights</h6></div>
+                @foreach (var i in Model.Insights.Take(4))
+                {
+                    <div class="insight-row tone-@i.Tone"><span class="ii">@Icon(i.Icon)</span><span>@i.Text</span></div>
+                }
+                @if (!Model.Insights.Any()) { <div class="text-muted small">No insights yet.</div> }
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-2">
+            <div class="copilot-card h-100">
+                <div class="d-flex justify-content-between align-items-center"><b>@Icon("sparkles") HR Copilot</b></div>
+                <div class="cc-box">
+                    Quick insights:<br />
+                    • Attendance: @N(Model.AttendancePercent)%<br />
+                    • Pending leaves: @Model.PendingLeaves<br />
+                    • Payroll: @Money(Model.PayrollEstimate)
+                </div>
+                <button type="button" class="cc-ask" onclick="toggleCopilot()" aria-controls="copilot">Ask something… @Icon("send", 14)</button>
+            </div>
+        </div>
+    </div>
+
+    @* ---- Row 4: alerts & activity · recruitment pipeline ---- *@
+    <div class="row g-3 mt-1">
         <div class="col-lg-6">
             <div class="dcard h-100">
                 <ul class="nav nav-pills nav-sm mb-2" role="tablist">
-                    <li class="nav-item"><button class="nav-link active py-1 px-3" data-bs-toggle="pill" data-bs-target="#tabAlerts">&#128276; Alerts <span class="badge bg-danger">@Model.Alerts.Count</span></button></li>
-                    <li class="nav-item"><button class="nav-link py-1 px-3" id="activityTabBtn" data-bs-toggle="pill" data-bs-target="#tabActivity">&#128336; Recent activity</button></li>
+                    <li class="nav-item"><button class="nav-link active py-1 px-3" data-bs-toggle="pill" data-bs-target="#tabAlerts">@Icon("bell") Alerts <span class="badge bg-danger">@Model.Alerts.Count</span></button></li>
+                    <li class="nav-item"><button class="nav-link py-1 px-3" id="activityTabBtn" data-bs-toggle="pill" data-bs-target="#tabActivity">@Icon("history") Recent activity</button></li>
                 </ul>
                 <div class="tab-content">
                     <div class="tab-pane fade show active" id="tabAlerts">
                         @foreach (var a in Model.Alerts)
                         {
-                            <a href="@(a.Link == "#contracts" ? "javascript:void(0)" : a.Link)" class="alert-row tone-@a.Tone" @(a.Link == "#contracts" ? Html.Raw("data-bs-toggle=\"modal\" data-bs-target=\"#contractsModal\"") : Html.Raw(""))><span class="ai">@Html.Raw(a.Icon)</span><span>@a.Text</span></a>
+                            <a href="@(a.Link == "#contracts" ? "javascript:void(0)" : a.Link)" class="alert-row tone-@a.Tone" @(a.Link == "#contracts" ? Html.Raw("data-bs-toggle=\"modal\" data-bs-target=\"#contractsModal\"") : Html.Raw(""))><span class="ai">@Icon(a.Icon)</span><span>@a.Text</span></a>
                         }
                         @if (!Model.Alerts.Any()) { <div class="text-muted small py-3 text-center">No alerts. Everything looks fine.</div> }
                     </div>
@@ -238,46 +345,13 @@ else
                 </div>
             </div>
         </div>
-    </div>
-
-    @* ---- Smart insights ---- *@
-    @if (Model.Insights.Any())
-    {
-        <div class="dcard mt-3 insights">
-            <h6>&#129504; Smart insights <small class="text-muted">rule-based, from live data</small></h6>
-            <div class="d-flex flex-wrap gap-2">
-                @foreach (var i in Model.Insights) { <span class="insight tone-@i.Tone">@Html.Raw(i.Icon) @i.Text</span> }
-            </div>
-        </div>
-    }
-
-    @* ---- Row 4: HR insights ---- *@
-    <div class="row g-3 mt-1">
         <div class="col-lg-6">
             <div class="dcard h-100">
-                <h6>Payroll cost by department <small class="text-muted">(est. net / month)</small></h6>
-                @{ var payTotal = Model.PayrollByDepartment.Sum(p => p.Value); var payMax = Math.Max(1m, Model.PayrollByDepartment.Select(p => p.Value).DefaultIfEmpty(0).Max()); }
-                @foreach (var p in Model.PayrollByDepartment.OrderByDescending(p => p.Value))
-                {
-                    var share = payTotal == 0 ? 0 : p.Value * 100 / payTotal;
-                    <div class="pay-row @(Model.SelectedDepartmentName == p.Label ? "sel" : "")" title="@p.Label">
-                        <span class="lbl">@p.Label</span>
-                        <span class="bar"><i style="width:@N(p.Value * 100 / payMax)%"></i></span>
-                        <span class="pct">@N(share)%</span>
-                        <b>@Money(p.Value)</b>
-                    </div>
-                }
-                <div class="pay-total"><span>Total (all departments)</span><b>@Money(payTotal)</b></div>
-                <div class="small text-muted">Bar length is proportional to each department's Taka amount; % = share of total. @(Model.FilterLabel == null ? "Total matches the payroll KPI above." : "KPI above shows " + Model.FilterLabel + " only.")</div>
-            </div>
-        </div>
-        <div class="col-lg-6">
-            <div class="dcard h-100">
-                <div class="d-flex justify-content-between"><h6>Recruitment pipeline</h6><a href="/Applications" class="small">@s.Applications applications</a></div>
+                <div class="card-head"><h6>@Icon("target") Recruitment Pipeline</h6><a href="/Applications" class="small">@s.Applications applications @Icon("arrow-right")</a></div>
                 @{ var pipeMax = Math.Max(1, Model.ApplicationsByStatus.Values.DefaultIfEmpty(0).Max()); }
                 @foreach (var p in Model.ApplicationsByStatus)
                 {
-                    <a href="/Applications?status=@p.Key" class="pipe-row pipe-link" title="Open @p.Key candidates"><span class="lbl">@p.Key</span><span class="bar"><i style="width:@(p.Value * 100 / pipeMax)%"></i></span><b>@p.Value</b><span class="go">&#8250;</span></a>
+                    <a href="/Applications?status=@p.Key" class="pipe-row pipe-link" title="Open @p.Key candidates"><span class="lbl">@p.Key</span><span class="bar"><i style="width:@(p.Value * 100 / pipeMax)%"></i></span><b>@p.Value</b><span class="go">@Icon("chevron-right")</span></a>
                 }
             </div>
         </div>
@@ -285,7 +359,7 @@ else
 
     @* ---- Employee finder ---- *@
     <div class="dcard mt-3">
-        <h6>&#128269; Find employee</h6>
+        <h6>@Icon("search") Find employee</h6>
         <div class="live-search mb-2">
             <input id="liveQ" class="form-control" placeholder="Start typing a name, employee ID or designation…" autocomplete="off" />
             <div id="liveResults" class="mt-2"></div>
@@ -335,7 +409,7 @@ else
     <div class="modal fade" id="contractsModal" tabindex="-1">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
-                <div class="modal-header"><h5 class="modal-title">&#9888;&#65039; Contracts expiring within 30 days</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-header"><h5 class="modal-title">@Icon("alert-triangle") Contracts expiring within 30 days</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
                 <div class="modal-body">
                     <table class="table table-sm align-middle mb-0">
                         <thead><tr><th>Employee</th><th>Department</th><th>Contract</th><th>Ends</th><th>Days left</th><th></th></tr></thead>
@@ -362,13 +436,13 @@ else
     @* ---- HR Copilot chatbot ---- *@
     @if (!User.IsInRole(RoleNames.Employee))
     {
-        <button id="copilotFab" class="copilot-fab no-print" onclick="toggleCopilot()" title="Ask HR Copilot">&#10024;<span>Ask HR Copilot</span></button>
-        <div id="copilot" class="copilot no-print" aria-live="polite">
+        <button id="copilotFab" type="button" class="copilot-fab no-print" onclick="toggleCopilot()" aria-label="Open HR Copilot" aria-controls="copilot" aria-expanded="false" title="HR Copilot">@Icon("sparkles", 22)</button>
+        <div id="copilot" class="copilot no-print" role="dialog" aria-label="HR Copilot" aria-hidden="true">
             <div class="cp-head">
-                <div><b>&#10024; HR Copilot</b><small>Answers from your live HR data</small></div>
-                <button onclick="toggleCopilot()" title="Close">&#10005;</button>
+                <div><b>@Icon("sparkles") HR Copilot</b><small>Answers from your live HR data</small></div>
+                <button type="button" onclick="toggleCopilot(false)" title="Close" aria-label="Close HR Copilot">@Icon("x", 18)</button>
             </div>
-            <div class="cp-body" id="cpBody">
+            <div class="cp-body" id="cpBody" aria-live="polite">
                 <div class="cp-msg bot">Hi @User.Identity?.Name! Ask me about attendance, leave, payroll or recruitment. I read today's data and help you decide; approvals stay with you.</div>
                 @if (ViewBag.CopilotOn != true)
                 {
@@ -384,8 +458,8 @@ else
                 <button>Draft a polite reminder e-mail to late employees</button>
             </div>
             <form class="cp-input" id="cpForm">
-                <input id="cpQ" placeholder="Ask anything about your HR data…" autocomplete="off" maxlength="1000" />
-                <button title="Send">&#10148;</button>
+                <input id="cpQ" aria-label="Ask HR Copilot" placeholder="Ask anything about your HR data…" autocomplete="off" maxlength="1000" />
+                <button title="Send" aria-label="Send">@Icon("send", 16)</button>
             </form>
         </div>
     }
@@ -403,7 +477,21 @@ else
 
         // ---- HR Copilot ----
         const cpHistory = [];
-        function toggleCopilot() { document.getElementById('copilot').classList.toggle('open'); document.getElementById('cpQ')?.focus(); }
+        function toggleCopilot(force) {
+            const panel = document.getElementById('copilot'), fab = document.getElementById('copilotFab');
+            const open = panel.classList.toggle('open', force);
+            panel.setAttribute('aria-hidden', !open);
+            fab?.setAttribute('aria-expanded', open);
+            document.body.classList.toggle('copilot-open', open);
+            if (open) document.getElementById('cpQ')?.focus(); else fab?.focus();
+        }
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('copilot')?.classList.contains('open')) toggleCopilot(false); });
+        // The floating button is only needed when the Copilot card is off-screen, so it never sits on top of it.
+        (() => {
+            const card = document.querySelector('.copilot-card'), fab = document.getElementById('copilotFab');
+            if (!card || !fab || !('IntersectionObserver' in window)) return;
+            new IntersectionObserver(([en]) => fab.classList.toggle('hide', en.isIntersecting)).observe(card);
+        })();
         function md(t) {   // tiny, safe formatter: escape first, then **bold**, bullets, /links
             return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
                 .replace(/(^|\s)(\/[A-Za-z][\w\/]*)/g, '$1<a href="$2">$2</a>')

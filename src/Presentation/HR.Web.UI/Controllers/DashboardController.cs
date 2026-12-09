@@ -23,9 +23,10 @@ namespace HR.Web.UI.Controllers
         private readonly IWebHostEnvironment _env;
         private readonly IUserFacade _users;
         private readonly IHrAssistantFacade _copilot;
+        private readonly IPayrollFacade _payroll;
 
         public DashboardController(IJobApplicationFacade applicationFacade, IReportFacade reports, IRecordFacade records, IDemoDataFacade demo,
-            ILeaveRequestFacade leaves, IAttendanceFacade attendance, IEmployeeFacade employees, IAuditLogFacade audit, IWebHostEnvironment env, IUserFacade users, IHrAssistantFacade copilot)
+            ILeaveRequestFacade leaves, IAttendanceFacade attendance, IEmployeeFacade employees, IAuditLogFacade audit, IWebHostEnvironment env, IUserFacade users, IHrAssistantFacade copilot, IPayrollFacade payroll)
         {
             _applicationFacade = applicationFacade;
             _reports = reports;
@@ -38,6 +39,7 @@ namespace HR.Web.UI.Controllers
             _env = env;
             _users = users;
             _copilot = copilot;
+            _payroll = payroll;
         }
 
         public async Task<IActionResult> Index([FromQuery] ReportFilter filter, bool apply = false, DateTime? date = null, int? dept = null, string? preview = null)
@@ -55,7 +57,8 @@ namespace HR.Web.UI.Controllers
             vm.Date = (date ?? DateTime.Today).Date;
             vm.DepartmentId = dept;
 
-            var employees = (await _employees.GetEmployeesAsync()).Where(e => e.Status != EmployeeStatus.Terminated).ToList();
+            var allEmployees = await _employees.GetEmployeesAsync();
+            var employees = allEmployees.Where(e => e.Status != EmployeeStatus.Terminated).ToList();
             var leaves = await _leaves.GetLeaveRequestsAsync();
 
             // Demo mode: if nobody is marked for today yet, mark realistic attendance so the dashboard is not empty.
@@ -81,9 +84,30 @@ namespace HR.Web.UI.Controllers
             vm.TotalEmployees = scoped.Count;
             vm.PendingLeaves = leaves.Count(l => l.Status == LeaveStatus.Pending && ids.Contains(l.EmployeeId));
             vm.PayrollEstimate = Math.Round(vm.PayrollBasic * 1.05m, 0);
+            vm.PayrollAllowance = Math.Round(vm.PayrollBasic * PayrollRules.AllowancePercent / 100m, 0);
+            vm.PayrollDeduction = Math.Round(vm.PayrollBasic * PayrollRules.DeductionPercent / 100m, 0);
+
+            // ---- Processed payroll (real payslips generated for the selected month) ----
+            var deptOf = allEmployees.ToDictionary(e => e.EmployeeId, e => e.DepartmentId);
+            var processed = (await _payroll.GetPayrollsAsync())
+                .Where(p => p.Month == vm.Date.Month && p.Year == vm.Date.Year
+                         && (!dept.HasValue || (deptOf.TryGetValue(p.EmployeeId, out var pd) && pd == dept.Value)))
+                .ToList();
+            vm.ProcessedCount = processed.Count;
+            vm.ProcessedPaid = processed.Count(p => p.Status == PayrollStatus.Paid);
+            vm.ProcessedBasic = processed.Sum(p => p.BasicSalary);
+            vm.ProcessedAllowance = processed.Sum(p => p.Allowance);
+            vm.ProcessedDeduction = processed.Sum(p => p.Deduction);
+            vm.ProcessedNet = processed.Sum(p => p.NetSalary);
 
             // ---- Department headcount + payroll cost by department ----
             var deptNames = await _records.GetLookupAsync(typeof(Department));
+            var desigNames = await _records.GetLookupAsync(typeof(Designation));
+            vm.AverageSalary = scoped.Count == 0 ? 0 : Math.Round(scoped.Average(e => e.Salary), 0);
+            vm.RecentEmployees = scoped.OrderByDescending(e => e.JoinDate).Take(5)
+                .Select(e => new DashboardEmployeeRow(e.EmployeeId, e.EmployeeCode, e.User?.FullName ?? e.EmployeeCode,
+                    deptNames.TryGetValue(e.DepartmentId, out var dn2) ? dn2 : "", e.DesignationId is int dg && desigNames.TryGetValue(dg, out var gn) ? gn : "", e.Status))
+                .ToList();
             vm.Departments = deptNames;
             if (dept.HasValue && deptNames.TryGetValue(dept.Value, out var dn)) vm.FilterLabel = dn;
             foreach (var g in employees.GroupBy(e => e.DepartmentId).OrderByDescending(g => g.Count()))
@@ -95,16 +119,20 @@ namespace HR.Web.UI.Controllers
             }
 
             // ---- Trend: last 6 months attendance % and leave days ----
+            // History uses every employee in scope, including people who have since been terminated,
+            // otherwise their old attendance rows silently disappear from past months.
+            var histIds = allEmployees.Where(e => !dept.HasValue || e.DepartmentId == dept.Value).Select(e => e.EmployeeId).ToHashSet();
             for (var i = 5; i >= 0; i--)
             {
                 var m = new DateTime(vm.Date.Year, vm.Date.Month, 1).AddMonths(-i);
-                var monthRows = attendance.Where(a => a.Date.Year == m.Year && a.Date.Month == m.Month && ids.Contains(a.EmployeeId)).ToList();
+                var monthEndDay = m.AddMonths(1).AddDays(-1) < vm.Date ? m.AddMonths(1).AddDays(-1) : vm.Date; // never count days after the selected date
+                var monthRows = attendance.Where(a => a.Date.Date >= m && a.Date.Date <= monthEndDay && histIds.Contains(a.EmployeeId)).ToList();
                 var present = monthRows.Count(a => a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late);
                 // -1 = no attendance recorded that month (the chart leaves a gap instead of dropping to 0%)
                 vm.AttendanceTrend.Add((m.ToString("MMM"), monthRows.Count == 0 ? -1 : (int)Math.Round(present * 100.0 / monthRows.Count)));
                 var monthEnd = m.AddMonths(1).AddDays(-1);
-                var leaveDays = leaves.Where(l => l.Status == LeaveStatus.Approved && ids.Contains(l.EmployeeId) && l.FromDate <= monthEnd && l.ToDate >= m)
-                    .Sum(l => (Min(l.ToDate, monthEnd) - Max(l.FromDate, m)).Days + 1);
+                var leaveDays = leaves.Where(l => l.Status == LeaveStatus.Approved && histIds.Contains(l.EmployeeId) && l.FromDate.Date <= monthEnd && l.ToDate.Date >= m)
+                    .Sum(l => (Min(l.ToDate.Date, monthEnd) - Max(l.FromDate.Date, m)).Days + 1);
                 vm.LeaveTrend.Add((m.ToString("MMM"), leaveDays));
             }
 
@@ -119,13 +147,13 @@ namespace HR.Web.UI.Controllers
             {
                 var emp = employees.FirstOrDefault(e => e.EmployeeId == g.Key);
                 if (emp != null)
-                    vm.Alerts.Add(new DashboardAlert("danger", "&#128680;", $"{emp.User?.FullName ?? emp.EmployeeCode} was absent {g.Count()} days in the last 30 days", $"/Employees/Profile/{emp.EmployeeId}"));
+                    vm.Alerts.Add(new DashboardAlert("danger", "alert-circle", $"{emp.User?.FullName ?? emp.EmployeeCode} was absent {g.Count()} days in the last 30 days", $"/Employees/Profile/{emp.EmployeeId}"));
             }
-            if (vm.Stats.ContractsExpiring > 0) vm.Alerts.Add(new DashboardAlert("warning", "&#9888;&#65039;", $"{vm.Stats.ContractsExpiring} contract(s) expire within 30 days", "#contracts"));
-            if (vm.Stats.PendingRequests > 0) vm.Alerts.Add(new DashboardAlert("info", "&#127968;", $"{vm.Stats.PendingRequests} work-from-home request(s) waiting", "/WorkFromHomeRequests"));
-            if (vm.Stats.OpenRequisitions > 0) vm.Alerts.Add(new DashboardAlert("info", "&#128221;", $"{vm.Stats.OpenRequisitions} open manpower requisition(s) · {vm.Stats.OpenJobs} job(s) published", "/ManpowerRequisitions"));
-            if (vm.Stats.RunningLoans > 0) vm.Alerts.Add(new DashboardAlert("neutral", "&#128179;", $"{vm.Stats.RunningLoans} running loan(s) to deduct from payroll", "/LoanAdvances"));
-            if (vm.Stats.RunningTrainings > 0) vm.Alerts.Add(new DashboardAlert("neutral", "&#127891;", $"{vm.Stats.RunningTrainings} training programme(s) running", "/TrainingPrograms"));
+            if (vm.Stats.ContractsExpiring > 0) vm.Alerts.Add(new DashboardAlert("warning", "alert-triangle", $"{vm.Stats.ContractsExpiring} contract(s) expire within 30 days", "#contracts"));
+            if (vm.Stats.PendingRequests > 0) vm.Alerts.Add(new DashboardAlert("info", "home", $"{vm.Stats.PendingRequests} work-from-home request(s) waiting", "/WorkFromHomeRequests"));
+            if (vm.Stats.OpenRequisitions > 0) vm.Alerts.Add(new DashboardAlert("info", "file-text", $"{vm.Stats.OpenRequisitions} open manpower requisition(s) · {vm.Stats.OpenJobs} job(s) published", "/ManpowerRequisitions"));
+            if (vm.Stats.RunningLoans > 0) vm.Alerts.Add(new DashboardAlert("neutral", "credit-card", $"{vm.Stats.RunningLoans} running loan(s) to deduct from payroll", "/LoanAdvances"));
+            if (vm.Stats.RunningTrainings > 0) vm.Alerts.Add(new DashboardAlert("neutral", "graduation-cap", $"{vm.Stats.RunningTrainings} training programme(s) running", "/TrainingPrograms"));
 
             // ---- Smart insights (rule-based patterns found in the data) ----
             BuildInsights(vm, employees, attendance, ids);
@@ -284,7 +312,7 @@ namespace HR.Web.UI.Controllers
             if (total > 0)
             {
                 var top = vm.PayrollByDepartment.OrderByDescending(p => p.Value).First();
-                vm.Insights.Add(new DashboardInsight("&#128176;", $"{top.Label} has the highest payroll share ({top.Value * 100 / total:0.0}%)", "info"));
+                vm.Insights.Add(new DashboardInsight("wallet", $"{top.Label} has the highest payroll share ({top.Value * 100 / total:0.0}%)", "info"));
             }
 
             // consecutive absences: absent on two working days in a row within the last 30 days
@@ -298,13 +326,13 @@ namespace HR.Web.UI.Controllers
                         if (days[i].Status == AttendanceStatus.Absent && days[i - 1].Status == AttendanceStatus.Absent) return true;
                     return false;
                 });
-            if (streaks > 0) vm.Insights.Add(new DashboardInsight("&#128197;", $"{streaks} employee(s) had consecutive absences in the last 30 days", "danger"));
+            if (streaks > 0) vm.Insights.Add(new DashboardInsight("calendar", $"{streaks} employee(s) had consecutive absences in the last 30 days", "danger"));
 
             // late rule: every 3 lates this month = half-day salary cut
             var monthStart = new DateTime(vm.Date.Year, vm.Date.Month, 1);
             var lateCut = attendance.Where(a => ids.Contains(a.EmployeeId) && a.Date >= monthStart && a.Date <= vm.Date && a.Status == AttendanceStatus.Late)
                 .GroupBy(a => a.EmployeeId).Count(g => g.Count() >= AttendanceRules.LatesPerHalfDayCut);
-            vm.Insights.Add(new DashboardInsight("&#9200;", lateCut > 0
+            vm.Insights.Add(new DashboardInsight("clock", lateCut > 0
                 ? $"{lateCut} employee(s) reached {AttendanceRules.LatesPerHalfDayCut}+ lates this month → ½-day payroll cut"
                 : $"No one has reached {AttendanceRules.LatesPerHalfDayCut} late check-ins this month", lateCut > 0 ? "warning" : "ok"));
 
@@ -313,12 +341,12 @@ namespace HR.Web.UI.Controllers
             if (valid.Count >= 2)
             {
                 var diff = valid[^1].Value - valid[^2].Value;
-                vm.Insights.Add(new DashboardInsight(diff >= 0 ? "&#128200;" : "&#128201;",
+                vm.Insights.Add(new DashboardInsight(diff >= 0 ? "trending-up" : "trending-down",
                     $"Attendance {(diff >= 0 ? "up" : "down")} {Math.Abs(diff)} pts vs {valid[^2].Label} ({valid[^1].Value}%)", diff >= 0 ? "ok" : "warning"));
             }
 
             if (vm.Stats.ContractsExpiring > 0)
-                vm.Insights.Add(new DashboardInsight("&#128221;", $"{vm.Stats.ContractsExpiring} contract(s) need renewal action within 30 days", "warning"));
+                vm.Insights.Add(new DashboardInsight("file-text", $"{vm.Stats.ContractsExpiring} contract(s) need renewal action within 30 days", "warning"));
         }
 
         private static DateTime Min(DateTime a, DateTime b) => a < b ? a : b;

@@ -56,6 +56,15 @@ namespace HR.Web.UI.Models
         public decimal AttendancePercent { get; set; }
         public decimal PayrollBasic { get; set; }
         public decimal PayrollEstimate { get; set; }
+        public decimal PayrollAllowance { get; set; }
+        public decimal PayrollDeduction { get; set; }
+        // Payslips actually generated for the selected month (Payroll table)
+        public int ProcessedCount { get; set; }
+        public int ProcessedPaid { get; set; }
+        public decimal ProcessedBasic { get; set; }
+        public decimal ProcessedAllowance { get; set; }
+        public decimal ProcessedDeduction { get; set; }
+        public decimal ProcessedNet { get; set; }
         public List<(string Label, int Value)> Headcount { get; set; } = new();
         public List<(string Label, decimal Value)> PayrollByDepartment { get; set; } = new();
         public List<(string Label, int Value)> AttendanceTrend { get; set; } = new();
@@ -67,7 +76,11 @@ namespace HR.Web.UI.Models
         public string? FilterLabel { get; set; }
         public string? SelectedDepartmentName { get; set; }
         public bool PreviewAsEmployee { get; set; }
+        public List<DashboardEmployeeRow> RecentEmployees { get; set; } = new();
+        public decimal AverageSalary { get; set; }
     }
+
+    public record DashboardEmployeeRow(int Id, string Code, string Name, string Department, string Designation, string Status);
 
     public record DashboardInsight(string Icon, string Text, string Tone);
 

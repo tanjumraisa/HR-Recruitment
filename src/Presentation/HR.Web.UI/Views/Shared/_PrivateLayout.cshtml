@@ -15,8 +15,8 @@
     var userName = string.IsNullOrEmpty(User.Identity?.Name) ? "User" : User.Identity!.Name!;
     var groupIcons = new Dictionary<string, string>
     {
-        ["Employee"] = "\U0001F465", ["Outsourced"] = "\U0001F91D", ["Recruitment"] = "\U0001F3AF", ["Leave"] = "\U0001F4C5",
-        ["Payroll"] = "\U0001F4B0", ["Fund"] = "\U0001F3E6", ["Hrd"] = "\U0001F4C8", ["Settings"] = "⚙️"
+        ["Employee"] = "users", ["Outsourced"] = "briefcase", ["Recruitment"] = "target", ["Leave"] = "calendar",
+        ["Payroll"] = "wallet", ["Fund"] = "landmark", ["Hrd"] = "trending-up", ["Settings"] = "settings"
     };
     var reports = new (string Url, string Title)[]
     {
@@ -50,8 +50,8 @@
         <div class="side-search"><input id="menuSearch" type="search" placeholder="Search menu..." autocomplete="off" /></div>
 
         <nav class="side-nav" id="sideNav">
-            <a class="side-link @(controller == "Dashboard" ? "active" : "")" href="/Dashboard"><span class="side-ic">&#127968;</span> Dashboard</a>
-            <a class="side-link @(controller == "Notifications" ? "active" : "")" href="/Notifications"><span class="side-ic">&#128276;</span> Notifications</a>
+            <a class="side-link @(controller == "Dashboard" ? "active" : "")" href="/Dashboard"><span class="side-ic">@HR.Web.UI.Helpers.Lucide.Icon("home", 18)</span> Dashboard</a>
+            <a class="side-link @(controller == "Notifications" ? "active" : "")" href="/Notifications"><span class="side-ic">@HR.Web.UI.Helpers.Lucide.Icon("bell", 18)</span> Notifications</a>
 
             <div class="side-label">Modules</div>
             @foreach (var g in ModuleRegistry.Groups)
@@ -63,7 +63,7 @@
                              || (g.Key == "Recruitment" && controller == "Ai")
                              || (g.Key == "Employee" && ModuleRegistry.All.Any(m => m.Controller == controller && ModuleRegistry.ProfileOnly.Contains(m.Entity)));
                 <details class="side-group @(active ? "active" : "")" open="@active">
-                    <summary><span class="side-ic">@(groupIcons.TryGetValue(g.Key, out var ic) ? ic : "•")</span> @g.Title</summary>
+                    <summary><span class="side-ic">@HR.Web.UI.Helpers.Lucide.Icon(groupIcons.TryGetValue(g.Key, out var ic) ? ic : "file-text", 18)</span> @g.Title</summary>
                     <div class="side-sub">
                         @foreach (var i in items)
                         {
@@ -73,7 +73,7 @@
                         @if (g.Key == "Settings" && User.IsInRole(RoleNames.Admin)) { <a href="/Permissions" class="@(controller == "Permissions" ? "current" : "")">User permissions</a> }
                         @if (g.Key == "Settings" && User.IsInRole(RoleNames.Admin)) { <a href="/EmailSettings" class="@(controller == "EmailSettings" ? "current" : "")">Email settings (SMTP)</a> }
                         @if (g.Key == "Settings" && User.IsInRole(RoleNames.Admin)) { <a href="/AiSettings" class="@(controller == "AiSettings" ? "current" : "")">AI settings</a> }
-                        @if (g.Key == "Recruitment" && isStaff) { <a href="/Ai" class="@(controller == "Ai" ? "current" : "")">&#10024; AI assistant</a> }
+                        @if (g.Key == "Recruitment" && isStaff) { <a href="/Ai" class="@(controller == "Ai" ? "current" : "")">AI assistant</a> }
                     </div>
                 </details>
             }
@@ -85,7 +85,7 @@
             @if (isStaff && Context.Can("Reports.View"))
             {
                 <details class="side-group @(controller == "Reports" ? "active" : "")" open="@(controller == "Reports")">
-                    <summary><span class="side-ic">&#128202;</span> Reports</summary>
+                    <summary><span class="side-ic">@HR.Web.UI.Helpers.Lucide.Icon("bar-chart-3", 18)</span> Reports</summary>
                     <div class="side-sub">
                         @foreach (var r in reports) { <a href="@r.Url">@r.Title</a> }
                     </div>
@@ -94,7 +94,7 @@
             @if (isHr && Context.Can("Registers.View"))
             {
                 <details class="side-group @(controller == "Registers" ? "active" : "")" open="@(controller == "Registers")">
-                    <summary><span class="side-ic">&#128203;</span> Registers &amp; letters</summary>
+                    <summary><span class="side-ic">@HR.Web.UI.Helpers.Lucide.Icon("clipboard-list", 18)</span> Registers &amp; letters</summary>
                     <div class="side-sub">
                         <a asp-controller="Registers" asp-action="Index">All registers and forms</a>
                         <div class="dd-title">Registers</div>
@@ -113,7 +113,7 @@
                 <span class="avatar">@((User.Identity?.Name ?? "U").Substring(0, 1).ToUpper())</span>
                 <span class="who"><b>@User.Identity?.Name</b><small>@role</small></span>
                 <form asp-controller="Account" asp-action="Logout" method="post" class="m-0 ms-auto">
-                    <button class="side-logout" title="Log out">&#x23FB;</button>
+                    <button class="side-logout" title="Log out" aria-label="Log out">@HR.Web.UI.Helpers.Lucide.Icon("power", 16)</button>
                 </form>
             </div>
             <div class="side-copy">&copy; @DateTime.Now.Year HRMS &middot; v1.0</div>
@@ -124,20 +124,20 @@
     <!-- ============ Main ============ -->
     <div class="main-area">
         <header class="topbar-glass no-print">
-            <button type="button" class="icon-btn menu-toggle" aria-label="Open menu" onclick="document.body.classList.toggle('side-open')">&#9776;</button>
+            <button type="button" class="icon-btn menu-toggle" aria-label="Open menu" onclick="document.body.classList.toggle('side-open')">@HR.Web.UI.Helpers.Lucide.Icon("menu", 20)</button>
             <div class="me-auto">
                 <div class="crumb">HRMS / @(string.IsNullOrEmpty(controller) ? "Home" : controller)</div>
                 <h1 class="page-title">@ViewData["Title"]</h1>
             </div>
             @* Quick go-to search: type a page name (e.g. "job") and press Enter *@
             <form class="top-search d-none d-md-flex" id="goForm" autocomplete="off" onsubmit="return goTo();">
-                <span class="ic">&#128269;</span>
+                <span class="ic">@HR.Web.UI.Helpers.Lucide.Icon("search", 16)</span>
                 <input id="goBox" list="goList" placeholder="Go to page… (e.g. Job openings)" />
                 <datalist id="goList"></datalist>
             </form>
             @if (!User.IsInRole(RoleNames.Employee))
             {
-                <a href="/Careers" target="_blank" class="btn btn-sm btn-outline-primary d-none d-lg-inline-block text-nowrap" title="Public careers page (what job seekers see)">&#127760; Careers page</a>
+                <a href="/Careers" target="_blank" class="btn btn-sm btn-outline-primary d-none d-lg-inline-block text-nowrap" title="Public careers page (what job seekers see)">@HR.Web.UI.Helpers.Lucide.Icon("globe", 15) Careers page</a>
             }
             <div class="icon-btn">@await Component.InvokeAsync("NotificationBell")</div>
             <div class="dd">
