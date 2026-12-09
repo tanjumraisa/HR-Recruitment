@@ -14,6 +14,7 @@ namespace HR.Facade.Implementation
         // The result must match the selected result type (CGPA 0-4, GPA 0-5, Division/Class First-Third, Grade, Percentage).
         protected override Task ValidateAsync(EmployeeEducation e, EmployeeEducation? existing)
         {
+            (e.Degree, e.Board) = EducationRules.NormalizeDegree(e.Degree, e.Board);
             e.Result = EducationRules.Normalize(e.ResultType, e.Result);
             return Task.CompletedTask;
         }

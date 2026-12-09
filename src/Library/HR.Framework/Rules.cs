@@ -59,6 +59,35 @@ namespace HR.Framework
         public const string Percentage = "Percentage";
         public const string ChoiceList = "CGPA (out of 4)|GPA (out of 5)|Division|Class|Grade|Percentage";
 
+        // Degrees offered in the form, school level first. School level needs an education board.
+        public static readonly string[] SchoolLevel = { "SSC", "Dakhil", "O Level", "HSC", "Alim", "A Level" };
+        public static readonly string[] Degrees = { "SSC", "Dakhil", "O Level", "HSC", "Alim", "A Level", "Diploma",
+            "BSc", "BBA", "BA", "BSS", "BCom", "MBBS", "LLB", "MSc", "MBA", "MA", "MSS", "MCom", "PhD" };
+        public static readonly string[] Boards = { "Dhaka", "Rajshahi", "Cumilla", "Jashore", "Chattogram", "Barishal",
+            "Sylhet", "Dinajpur", "Mymensingh", "Madrasah", "Technical" };
+
+        public static bool IsSchoolLevel(string? degree) =>
+            SchoolLevel.Any(d => d.Equals(degree?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        public static string NormalizeDegreeName(string? degree)
+        {
+            var d = (degree ?? "").Trim();
+            if (d.Length == 0) throw new BusinessException("Please select the degree.");
+            return Degrees.FirstOrDefault(x => x.Equals(d, StringComparison.OrdinalIgnoreCase)) ?? d;
+        }
+
+        // "msc" -> "MSc"; board is required for SSC/HSC level and removed for university degrees.
+        public static (string Degree, string? Board) NormalizeDegree(string? degree, string? board)
+        {
+            var d = (degree ?? "").Trim();
+            if (d.Length == 0) throw new BusinessException("Please select the degree.");
+            d = Degrees.FirstOrDefault(x => x.Equals(d, StringComparison.OrdinalIgnoreCase)) ?? d;
+            if (!IsSchoolLevel(d)) return (d, null);
+            var b = Boards.FirstOrDefault(x => x.Equals(board?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (b == null) throw new BusinessException($"Please select the education board for {d}.");
+            return (d, b);
+        }
+
         private static readonly string[] Places = { "First", "Second", "Third" };
         private static readonly string[] Grades = { "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "D", "F" };
 

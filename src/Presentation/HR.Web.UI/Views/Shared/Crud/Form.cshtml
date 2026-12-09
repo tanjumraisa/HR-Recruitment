@@ -21,7 +21,7 @@
                     </div>
                     @if (!Model.IsNew) { <a href="/records/@Model.Meta.Type.Name/@id" class="btn btn-sm btn-outline-primary">View connected records</a> }
                 </div>
-                <form method="post" asp-action="@(Model.IsNew ? "Create" : "Edit")" asp-route-id="@(Model.IsNew ? (int?)null : id)" onsubmit="var b=this.querySelector('button[type=submit]'); b.disabled=true; b.innerText='Saving...';">
+                <form method="post" asp-action="@(Model.IsNew ? "Create" : "Edit")" asp-route-id="@(Model.IsNew ? (int?)null : id)" onsubmit="var b=this.querySelector('.btn-save'); b.disabled=true; b.innerHTML='Saving…';">
                     <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
                     <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
                     @if (!Model.IsNew) { <input type="hidden" name="@Model.Meta.Key.Name" value="@id" /> }
@@ -92,9 +92,9 @@
                     {
                         <div class="small text-muted mt-2">Fields marked <span class="auto-tag">auto</span> are loaded from the selected employee's current record and cannot be typed.</div>
                     }
-                    <div class="mt-4">
-                        <button type="submit" class="btn btn-primary">Save</button>
-                        <a href="@(string.IsNullOrEmpty(Model.ReturnUrl) ? Url.Action("Index") : Model.ReturnUrl)" class="btn btn-outline-secondary">Cancel</a>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-save">&#10003; Save</button>
+                        <a href="@(string.IsNullOrEmpty(Model.ReturnUrl) ? Url.Action("Index") : Model.ReturnUrl)" class="btn btn-cancel">Cancel</a>
                     </div>
                 </form>
             </div>

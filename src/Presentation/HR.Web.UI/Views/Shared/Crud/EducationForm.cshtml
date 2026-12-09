@@ -1,0 +1,106 @@
+@using HR.Web.UI.Helpers
+@model CrudFormViewModel
+@{
+    // Simple education form: degree from a list, board only for SSC / HSC level, result type follows the level.
+    var title = (Model.IsNew ? "Add " : "Edit ") + "education";
+    ViewData["Title"] = title;
+    var id = Model.Meta.KeyOf(Model.Entity);
+    var person = Model.Meta.Fields.First(f => f.Kind == FieldKind.ForeignKey);          // EmployeeId or CandidateId
+    var hasBoard = Model.Meta.Fields.Any(f => f.Name == "Board");
+    string V(string name) { var f = Model.Meta.Fields.FirstOrDefault(x => x.Name == name); return f == null ? "" : EntityMeta.InputValue(f, Model.Entity); }
+    var degree = V("Degree");
+    var degrees = HR.Framework.EducationRules.Degrees.ToList();
+    if (degree.Length > 0 && !degrees.Any(d => d.Equals(degree, StringComparison.OrdinalIgnoreCase))) degrees.Add(degree);   // keep old free-text values
+    var resultType = V("ResultType");
+}
+
+<div class="row justify-content-center">
+    <div class="col-xl-8">
+        <div class="card">
+            <div class="card-body p-4">
+                <h4 class="mb-0">@title</h4>
+                <div class="text-muted small mb-3">@Model.Module?.Title</div>
+
+                <form method="post" asp-action="@(Model.IsNew ? "Create" : "Edit")" asp-route-id="@(Model.IsNew ? (int?)null : id)"
+                      onsubmit="var b=this.querySelector('.btn-save'); b.disabled=true; b.innerHTML='Saving…';">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                    @if (!Model.IsNew) { <input type="hidden" name="@Model.Meta.Key.Name" value="@id" /> }
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="@person.Name">@person.Label <span class="text-danger">*</span></label>
+                            <select id="@person.Name" name="@person.Name" class="form-select" required>
+                                <option value="">-- Select --</option>
+                                @foreach (var o in Model.Lookups[person.Name].OrderBy(o => o.Value)) { <option value="@o.Key" selected="@(V(person.Name) == o.Key.ToString())">@o.Value</option> }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="Degree">Degree <span class="text-danger">*</span></label>
+                            <select id="Degree" name="Degree" class="form-select" required>
+                                <option value="">-- Select degree --</option>
+                                <optgroup label="School / College">
+                                    @foreach (var d in degrees.Where(HR.Framework.EducationRules.IsSchoolLevel)) { <option selected="@(d.Equals(degree, StringComparison.OrdinalIgnoreCase))">@d</option> }
+                                </optgroup>
+                                <optgroup label="Diploma / University">
+                                    @foreach (var d in degrees.Where(d => !HR.Framework.EducationRules.IsSchoolLevel(d))) { <option selected="@(d.Equals(degree, StringComparison.OrdinalIgnoreCase))">@d</option> }
+                                </optgroup>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="Institution">Institution <span class="text-danger">*</span></label>
+                            <input id="Institution" name="Institution" value="@V("Institution")" maxlength="150" class="form-control" required placeholder="School, college or university" />
+                        </div>
+                        @if (hasBoard)
+                        {
+                            <div class="col-md-6" id="boardBox">
+                                <label class="form-label" for="Board">Board <span class="text-danger">*</span></label>
+                                <select id="Board" name="Board" class="form-select">
+                                    <option value="">-- Select board --</option>
+                                    @foreach (var b in HR.Framework.EducationRules.Boards) { <option selected="@(b.Equals(V("Board"), StringComparison.OrdinalIgnoreCase))">@b</option> }
+                                </select>
+                            </div>
+                        }
+                        <div class="col-md-4">
+                            <label class="form-label" for="PassingYear">Passing year</label>
+                            <input id="PassingYear" name="PassingYear" type="number" min="1950" max="2100" value="@(V("PassingYear") == "0" ? "" : V("PassingYear"))" placeholder="e.g. 2021" class="form-control" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="ResultType">Result type</label>
+                            <select id="ResultType" name="ResultType" class="form-select">
+                                @foreach (var t in HR.Framework.EducationRules.ChoiceList.Split('|')) { <option selected="@(t == resultType)">@t</option> }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="Result">Result</label>
+                            <input id="Result" name="Result" value="@V("Result")" maxlength="20" class="form-control" />
+                        </div>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-save">&#10003; Save</button>
+                        <a href="@(string.IsNullOrEmpty(Model.ReturnUrl) ? Url.Action("Index") : Model.ReturnUrl)" class="btn btn-cancel">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const school = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HR.Framework.EducationRules.SchoolLevel));
+        const deg = document.getElementById('Degree'), box = document.getElementById('boardBox'), board = document.getElementById('Board');
+        const rt = document.getElementById('ResultType'), res = document.getElementById('Result');
+        const hints = { 'CGPA (out of 4)': 'e.g. 3.75', 'GPA (out of 5)': 'e.g. 5.00', 'Division': 'First / Second / Third', 'Class': 'First / Second / Third', 'Grade': 'e.g. A+', 'Percentage': 'e.g. 78' };
+        const isSchool = () => school.some(s => s.toLowerCase() === deg.value.toLowerCase());
+        function update(changed) {
+            if (box) { box.style.display = isSchool() ? '' : 'none'; board.required = isSchool(); if (!isSchool()) board.value = ''; }
+            if (changed && deg.value) rt.value = isSchool() ? 'GPA (out of 5)' : 'CGPA (out of 4)';   // sensible default per level
+            res.placeholder = hints[rt.value] || '';
+        }
+        deg.addEventListener('change', () => update(true));
+        rt.addEventListener('change', () => update(false));
+        update(false);
+    })();
+</script>

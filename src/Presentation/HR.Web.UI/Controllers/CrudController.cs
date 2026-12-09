@@ -14,7 +14,8 @@ namespace HR.Web.UI.Controllers
     {
         private const int PageSize = 20;
         private const string IndexView = "~/Views/Shared/Crud/Index.cshtml";
-        private const string FormView = "~/Views/Shared/Crud/Form.cshtml";
+        // Modules can use their own form (e.g. education) by overriding this.
+        protected virtual string FormView => "~/Views/Shared/Crud/Form.cshtml";
 
         protected readonly ICrudFacade<TEntity> Facade;
         protected readonly IRecordFacade Records;
