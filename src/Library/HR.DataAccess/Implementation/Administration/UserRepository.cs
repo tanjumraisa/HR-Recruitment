@@ -24,6 +24,14 @@ namespace HR.DataAccess.Implementation
                 .FirstOrDefaultAsync(x => x.UserId == id);
         }
 
+        // Users come back with their Role attached (Include). Without this line EF would also try to
+        // INSERT that Role again when the user is saved -> error. So we save the user row only.
+        public override async Task UpdateAsync(User entity)
+        {
+            entity.Role = null!;
+            await base.UpdateAsync(entity);
+        }
+
         public async Task<User?> GetByEmailAsync(string email)
         {
             return await _dbSet.AsNoTracking().Include(x => x.Role)

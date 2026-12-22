@@ -37,6 +37,19 @@ namespace HR.Web.UI.Controllers
             return View(items);
         }
 
+        // Demo helper: every Employee-role login gets the password employee123 (Admin / HR are not touched).
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResetPasswords()
+        {
+            try
+            {
+                var n = await _userFacade.ResetEmployeePasswordsAsync("employee123");
+                TempData["Success"] = $"Password of {n} employee login(s) is now employee123.";
+            }
+            catch (BusinessException ex) { TempData["Error"] = ex.Message; }
+            return RedirectToAction(nameof(Index));
+        }
+
         // Employee profile: header card + tabs (Detail, Education, Experience, Documents, Family, Bank, Career, Leave, Attendance, Payroll ...).
         // Every connected table is loaded through the record facade, so new tables appear automatically.
         public async Task<IActionResult> Profile(int id)

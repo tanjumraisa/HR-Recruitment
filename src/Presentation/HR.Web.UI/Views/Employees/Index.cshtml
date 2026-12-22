@@ -12,6 +12,12 @@
     </div>
     <div class="d-flex gap-2">
         <input id="empSearch" type="search" class="form-control form-control-sm" style="min-width:240px" placeholder="Search name, code, department..." />
+        @if (canManage)
+        {
+            <form asp-action="ResetPasswords" method="post" class="m-0" onsubmit="return confirm('Set the password of every employee login to employee123?');">
+                <button class="btn btn-outline-primary btn-sm text-nowrap">&#128273; Passwords = employee123</button>
+            </form>
+        }
         @if (canManage) { <a asp-action="Create" class="btn btn-primary btn-sm text-nowrap">+ Add employee</a> }
     </div>
 </div>

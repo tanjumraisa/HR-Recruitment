@@ -47,6 +47,20 @@ namespace HR.Web.UI.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        // Demo helper: short e-mails (first name @demo.hr) and a login for every candidate, password Candidate@123.
+        [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.HrAdmin)]
+        public async Task<IActionResult> CreateLogins([FromServices] IUserFacade users)
+        {
+            try
+            {
+                var done = await users.CreateCandidateLoginsAsync("candidate123");
+                var reset = await users.ResetCandidatePasswordsAsync("candidate123");
+                TempData["Success"] = $"{done.Count} login(s) created. Password of all {reset} candidate account(s) is now candidate123.";
+            }
+            catch (BusinessException ex) { TempData["Error"] = ex.Message; }
+            return RedirectToAction(nameof(Index));
+        }
+
         // Demo helper: attaches the sample CVs in App_Data/demo-cvs (file name = candidate name, e.g. Tahmid_Hasan.pdf).
         [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.HrAdmin)]
         public async Task<IActionResult> AttachDemoCvs()

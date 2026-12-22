@@ -145,15 +145,18 @@ namespace HR.Web.UI.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        private const string DemoCandidatePassword = "candidate123";
+
         // Demo for the AI assistant: three applicants with tailored CVs (perfect / good / weak) for every open job.
         [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.HrAdmin)]
-        public async Task<IActionResult> AddDemoApplicants()
+        public async Task<IActionResult> AddDemoApplicants([FromServices] IUserFacade users)
         {
             try
             {
                 var gen = ActivatorUtilities.CreateInstance<DemoApplicantGenerator>(HttpContext.RequestServices);
                 var (added, skipped, notes) = await gen.AddForOpenJobsAsync(await _facade.GetJobOpeningsAsync());
-                TempData["Success"] = $"{added} demo applicant(s) added with CVs. Open Recruitment → AI assistant → Screen all to rank them."
+                var logins = await users.CreateCandidateLoginsAsync(DemoCandidatePassword);   // so you can log in as any of them
+                TempData["Success"] = $"{added} demo applicant(s) added with CVs. {logins.Count} candidate login(s) created: e-mail as shown on the Candidates page, password {DemoCandidatePassword}. Open Recruitment → AI assistant → Screen all to rank them."
                     + (skipped > 0 ? $" {skipped} skipped (already added or not allowed)." : "")
                     + (notes.Count > 0 ? " " + string.Join(" | ", notes.Take(3)) : "");
             }

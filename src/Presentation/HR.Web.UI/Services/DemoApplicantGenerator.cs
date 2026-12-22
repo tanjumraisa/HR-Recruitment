@@ -40,7 +40,13 @@ namespace HR.Web.UI.Services
             var open = jobs.Where(j => j.Status == JobStatus.Open && j.Deadline.Date >= DateTime.Today).OrderBy(j => j.JobOpeningId).ToList();
             if (open.Count == 0) throw new BusinessException("There is no open job with a future deadline. Publish a job first.");
 
-            var existing = (await _candidates.GetCandidatesAsync()).Select(c => c.Email.ToLowerInvariant()).ToHashSet();
+            var all = await _candidates.GetCandidatesAsync();
+            var existing = all.Select(c => c.Email.ToLowerInvariant()).ToHashSet();
+            var nameOf = all.ToDictionary(c => c.CandidateId, c => c.FullName);
+            // job id -> names that already applied (so clicking the button twice adds nothing new)
+            var applied = (await _applications.GetJobApplicationsAsync())
+                .GroupBy(a => a.JobOpeningId)
+                .ToDictionary(g => g.Key, g => g.Select(a => nameOf.TryGetValue(a.CandidateId, out var n) ? n : "").ToHashSet());
             int added = 0, skipped = 0;
             var notes = new List<string>();
 
@@ -51,8 +57,10 @@ namespace HR.Web.UI.Services
                     var seed = job.JobOpeningId * 3 + (int)fit;
                     var first = FirstNames[seed % FirstNames.Length];
                     var last = LastNames[(seed * 5 + job.JobOpeningId * 3) % LastNames.Length];
-                    var email = $"{first}.{last}.j{job.JobOpeningId}{fit.ToString()[0]}@demo.hr".ToLowerInvariant();
-                    if (existing.Contains(email)) { skipped++; continue; }   // already created earlier
+                    if (applied.TryGetValue(job.JobOpeningId, out var names) && names.Contains($"{first} {last}")) { skipped++; continue; }
+                    // short, easy e-mail: first name only, e.g. nafisa@demo.hr (a number is added only if it is taken)
+                    var email = $"{first}@demo.hr".ToLowerInvariant();
+                    for (var n = 2; existing.Contains(email); n++) email = $"{first}{n}@demo.hr".ToLowerInvariant();
 
                     try
                     {

@@ -11,6 +11,9 @@
         <div class="d-flex gap-2">
             @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager))
             {
+                <form asp-action="CreateLogins" method="post" class="m-0" onsubmit="return confirm('Give every candidate a short e-mail and a login (password candidate123)?');">
+                    <button class="btn btn-outline-primary">&#128273; Short e-mails + logins</button>
+                </form>
                 <form asp-action="AttachDemoCvs" method="post" class="m-0" onsubmit="return confirm('Attach the sample CVs from App_Data/demo-cvs to the matching candidates?');">
                     <button class="btn btn-light">&#128206; Attach demo CVs</button>
                 </form>

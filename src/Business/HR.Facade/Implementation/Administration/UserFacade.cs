@@ -99,6 +99,61 @@ namespace HR.Facade.Implementation
             return user;
         }
 
+        // Admin tool for demos:
+        //  - every demo candidate (e-mail ending @demo.hr) gets a short e-mail = first name only, e.g. "nafisa@demo.hr"
+        //    (nafisa2@demo.hr if the name is taken);
+        //  - every candidate without a login gets an account (role Candidate) with the given demo password.
+        public async Task<List<(string Name, string Email)>> CreateCandidateLoginsAsync(string password)
+        {
+            if (string.IsNullOrEmpty(password) || password.Length < 8) throw new BusinessException("Password must be at least 8 characters.");
+            var users = await _repo.GetAllAsync();
+            var userEmails = users.Select(u => u.Email.ToLowerInvariant()).ToHashSet();
+            var candidates = await _candidateRepo.GetAllAsync();
+            var candidateEmails = candidates.Select(c => c.Email.ToLowerInvariant()).ToHashSet();
+            var shortForm = new System.Text.RegularExpressions.Regex(@"^[a-z]+\d*@demo\.hr$");
+            var result = new List<(string Name, string Email)>();
+
+            foreach (var c in candidates)
+            {
+                var old = c.Email.ToLowerInvariant();
+                var email = old;
+                if (old.EndsWith("@demo.hr") && !shortForm.IsMatch(old))
+                {
+                    var first = new string(old.Split('@')[0].Split('.')[0].Where(char.IsLetter).ToArray());
+                    if (first.Length == 0) first = "candidate";
+                    email = first + "@demo.hr";
+                    for (var n = 2; (userEmails.Contains(email) && !(c.UserId != null && users.Any(u => u.UserId == c.UserId && u.Email.Equals(email, StringComparison.OrdinalIgnoreCase))))
+                                    || (candidateEmails.Contains(email) && email != old); n++)
+                        email = $"{first}{n}@demo.hr";
+                }
+
+                if (c.UserId == null)
+                {
+                    if (userEmails.Contains(email)) continue;     // that e-mail already belongs to another account
+                    var user = new User { FullName = c.FullName, Email = email, PhoneNumber = c.Phone, PasswordHash = password, RoleId = RoleIds.Candidate };
+                    await AddUserAsync(user);                     // password is hashed here
+                    c.UserId = user.UserId;
+                    userEmails.Add(email);
+                }
+                else if (email != old)
+                {
+                    var user = users.FirstOrDefault(u => u.UserId == c.UserId);
+                    if (user == null || user.RoleId != RoleIds.Candidate) continue;   // never touch staff accounts
+                    userEmails.Remove(user.Email.ToLowerInvariant());
+                    user.Email = email;
+                    await _repo.UpdateAsync(user);
+                    userEmails.Add(email);
+                }
+                else continue;
+
+                c.Email = email;
+                await _candidateRepo.UpdateAsync(c);
+                candidateEmails.Remove(old); candidateEmails.Add(email);
+                result.Add((c.FullName, email));
+            }
+            return result;
+        }
+
         public async Task<User?> AuthenticateAsync(string email, string password)
         {
             var user = await _repo.GetByEmailAsync((email ?? string.Empty).Trim().ToLowerInvariant());
@@ -121,6 +176,23 @@ namespace HR.Facade.Implementation
             {
                 var plain = useEmail ? user.Email.Trim().ToLowerInvariant() : newPassword;
                 user.PasswordHash = _hasher.HashPassword(user, plain);   // stored as a hash, never plain text
+                await _repo.UpdateAsync(user);
+                count++;
+            }
+            return count;
+        }
+
+        // Admin tool: same password for every Candidate-role user (demo). Staff accounts are not touched.
+        public async Task<int> ResetCandidatePasswordsAsync(string newPassword)
+        {
+            newPassword = (newPassword ?? string.Empty).Trim();
+            if (newPassword.Length < 8 || !newPassword.Any(char.IsLetter) || !newPassword.Any(char.IsDigit))
+                throw new BusinessException("The new password must be at least 8 characters and contain letters and numbers.");
+
+            var count = 0;
+            foreach (var user in (await _repo.GetAllAsync()).Where(u => u.RoleId == RoleIds.Candidate))
+            {
+                user.PasswordHash = _hasher.HashPassword(user, newPassword);   // stored as a hash
                 await _repo.UpdateAsync(user);
                 count++;
             }
