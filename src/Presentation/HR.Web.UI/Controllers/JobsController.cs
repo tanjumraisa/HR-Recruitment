@@ -145,6 +145,22 @@ namespace HR.Web.UI.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        // Demo for the AI assistant: three applicants with tailored CVs (perfect / good / weak) for every open job.
+        [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.HrAdmin)]
+        public async Task<IActionResult> AddDemoApplicants()
+        {
+            try
+            {
+                var gen = ActivatorUtilities.CreateInstance<DemoApplicantGenerator>(HttpContext.RequestServices);
+                var (added, skipped, notes) = await gen.AddForOpenJobsAsync(await _facade.GetJobOpeningsAsync());
+                TempData["Success"] = $"{added} demo applicant(s) added with CVs. Open Recruitment → AI assistant → Screen all to rank them."
+                    + (skipped > 0 ? $" {skipped} skipped (already added or not allowed)." : "")
+                    + (notes.Count > 0 ? " " + string.Join(" | ", notes.Take(3)) : "");
+            }
+            catch (BusinessException ex) { TempData["Error"] = ex.Message; }
+            return RedirectToAction(nameof(Index));
+        }
+
         // Online apply (Google Apps Script) settings: URL + secret key, kept in App_Data (not in Git).
         [HttpPost, ValidateAntiForgeryToken, Authorize(Roles = RoleNames.HrAdmin)]
         public async Task<IActionResult> SaveOnlineApply([FromServices] IWebHostEnvironment env, string? formEndpoint, string? formKey)

@@ -28,6 +28,7 @@
             @if (User.IsInRole(RoleNames.Admin) || User.IsInRole(RoleNames.HRManager))
             {
                 <form asp-action="AddSampleJobs" method="post" class="m-0" onsubmit="return confirm('Add about 12 sample open jobs (IT, HR, Accounts, Sales, Admin)?');"><button class="btn btn-sm btn-outline-primary">+ Add sample jobs</button></form>
+                <form asp-action="AddDemoApplicants" method="post" class="m-0" onsubmit="return confirm('Add 3 demo applicants (perfect, good and weak CV) to every open job?');"><button class="btn btn-sm btn-outline-primary">+ Demo applicants with CVs</button></form>
             }
             <a asp-action="PreviewBoard" target="_blank" class="btn btn-sm btn-outline-secondary">Preview</a>
             <form asp-action="PublishBoard" method="post" class="m-0"><button class="btn btn-sm btn-primary">Publish to job board</button></form>
